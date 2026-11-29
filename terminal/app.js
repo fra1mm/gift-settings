@@ -214,7 +214,7 @@ function gatePanel(n, title = "Графики") {
 const banner = (kind, html) => `<div class="banner ${kind}">${ic(kind === "bad" ? "alert" : kind === "warn" ? "alert" : "help")}<div>${html}</div></div>`;
 function giftCell(slug, title, sub) {
   const src = img(slug);
-  const th = src ? `<img class="thumb" loading="lazy" src="${src}" alt="" onerror="this.outerHTML='<span class=&quot;thumb&quot;>${ic("gift").replace(/"/g, "&quot;")}</span>'">` : `<span class="thumb">${ic("gift")}</span>`;
+  const th = src ? `<img class="thumb" loading="lazy" src="${esc(src)}" alt="" onerror="this.outerHTML='<span class=&quot;thumb&quot;>${ic("gift").replace(/"/g, "&quot;")}</span>'">` : `<span class="thumb">${ic("gift")}</span>`;
   return `<div class="gift-cell">${th}<div><div class="strong" style="color:var(--text)">${esc(title)}</div>${sub ? `<div class="sub2">${esc(sub)}</div>` : ""}</div></div>`;
 }
 
@@ -236,7 +236,7 @@ function table(el, {cols, rows, state, onRow, empty: emptyHtml, pageSize = 100})
 /* ============================== графики ============================== */
 const charts = new Map();
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-function destroyCharts() { charts.forEach(c => c.destroy()); charts.clear(); }
+function destroyCharts() { charts.forEach((c, k) => { if (!k.startsWith("dr-")) { c.destroy(); charts.delete(k); } }); }
 function baseOpts() {
   const grid = css("--line"), txt = css("--muted");
   return {
@@ -255,7 +255,8 @@ function mkChart(id, cfg) {
   charts.set(id, new Chart(el, cfg));
 }
 const chartBox = (id, cls = "") => `<div class="chart ${cls}"><canvas id="${id}"></canvas></div>`;
-const tonTip = c => money(c.parsed.y ?? c.parsed.x).replace(/<[^>]+>/g, "");
+/* в графиках значения уже переведены в валюту экрана (ccyVal); money() ждёт TON, поэтому переводим обратно */
+const tonTip = c => money((c.parsed.y ?? c.parsed.x) / (CCY === "USD" && rate() ? rate() : 1)).replace(/<[^>]+>/g, "");
 function barPnL(id, labels, values) {
   const o = baseOpts(); o.plugins.tooltip.callbacks = {label: c => tonTip(c)};
   mkChart(id, {type: "bar", data: {labels, datasets: [{data: values.map(v => ccyVal(v)), backgroundColor: values.map(v => v >= 0 ? css("--up") : css("--down")), borderRadius: 3, maxBarThickness: 28}]}, options: withCcyAxis(o)});
@@ -267,7 +268,7 @@ function lineChart(id, labels, values, {color = "--accent", fill = true} = {}) {
 }
 function hbar(id, labels, values, {money: isMoney = true, color} = {}) {
   const o = baseOpts(); o.indexAxis = "y"; o.scales.y.ticks.font = {size: 11}; o.scales.x.grid = {color: css("--line")};
-  o.plugins.tooltip.callbacks = {label: c => isMoney ? tonTip({parsed: {y: c.raw / (CCY === "USD" && rate() ? rate() : 1)}}) : String(c.raw)};
+  o.plugins.tooltip.callbacks = {label: c => isMoney ? tonTip({parsed: {y: c.raw}}) : String(c.raw)};
   mkChart(id, {type: "bar", data: {labels, datasets: [{data: values.map(v => isMoney ? ccyVal(v) : v), backgroundColor: values.map(v => color ? css(color) : v >= 0 ? css("--up") : css("--down")), borderRadius: 3, maxBarThickness: 18}]}, options: o});
 }
 function histo(id, labels, counts, color = "--accent", unit = "") {
@@ -581,18 +582,21 @@ async function pageMarket(el) {
 
 /* ---------- Drawer: подарок / коллекция ---------- */
 function openDrawer(html) { $("#drawer").innerHTML = html; $("#drawer").classList.add("open"); $("#drawer-bg").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false"); const c = $("#drawer [data-close]"); if (c) c.onclick = closeDrawer; }
-function closeDrawer() { $("#drawer").classList.remove("open"); $("#drawer-bg").classList.remove("open"); $("#drawer").setAttribute("aria-hidden", "true"); charts.forEach((c, k) => { if (k.startsWith("dr-")) { c.destroy(); charts.delete(k); } }); }
+let DRAWER_SEQ = 0;   // растёт при каждом открытии/закрытии: поздний ответ старой карточки отбрасывается
+function closeDrawer() { DRAWER_SEQ++; $("#drawer").classList.remove("open"); $("#drawer-bg").classList.remove("open"); $("#drawer").setAttribute("aria-hidden", "true"); charts.forEach((c, k) => { if (k.startsWith("dr-")) { c.destroy(); charts.delete(k); } }); }
 $("#drawer-bg").onclick = closeDrawer;
 addEventListener("keydown", e => e.key === "Escape" && closeDrawer());
-const dHead = (slug, title, sub) => `<div class="drawer-h">${img(slug) ? `<img src="${img(slug)}" alt="" onerror="this.outerHTML='<span class=&quot;thumb&quot;></span>'">` : `<span class="thumb">${ic("gift")}</span>`}<div style="flex:1;min-width:0"><h2>${esc(title)}</h2><div class="sub2">${sub}</div></div><button class="btn icon" data-close title="Закрыть">${ic("close")}</button></div>`;
+const dHead = (slug, title, sub) => `<div class="drawer-h">${img(slug) ? `<img src="${esc(img(slug))}" alt="" onerror="this.outerHTML='<span class=&quot;thumb&quot;></span>'">` : `<span class="thumb">${ic("gift")}</span>`}<div style="flex:1;min-width:0"><h2>${esc(title)}</h2><div class="sub2">${sub}</div></div><button class="btn icon" data-close title="Закрыть">${ic("close")}</button></div>`;
 
 async function openGift(collection, model) {
+  const seq = ++DRAWER_SEQ;
   openDrawer(dHead(null, model || collection, esc(collection)) + `<div class="drawer-b">${loading()}</div>`);
   try {
     const g = await api(`gift?collection=${encodeURIComponent(collection)}&model=${encodeURIComponent(model || "")}`);
+    if (seq !== DRAWER_SEQ) return;
     const s = g.snapshot;
     const link = nftLink(g.slug);
-    openDrawer(dHead(g.slug, model, `${esc(collection)}${link ? ` · <a href="${link}" target="_blank" rel="noopener">пример в Telegram ${ic("ext")}</a>` : ""}`) + `<div class="drawer-b">
+    openDrawer(dHead(g.slug, model, `${esc(collection)}${link ? ` · <a href="${esc(link)}" target="_blank" rel="noopener">пример в Telegram ${ic("ext")}</a>` : ""}`) + `<div class="drawer-b">
       <div class="kpis">
         ${kpi("Оценка рынка", s?.value != null ? money(s.value) : "—", "оценка Safe Sniper, не сделка")}
         ${kpi("Медиана продаж", s?.median != null ? money(s.median) : "—", s ? `${s.sales} продаж за 72 ч` : "")}
@@ -611,9 +615,10 @@ async function openGift(collection, model) {
         {k: "ts", t: "Когда", h: x => dt(x.ts)}, {k: "backdrop", t: "Фон"}, {k: "symbol", t: "Символ"}, {k: "number", t: "№"},
         {k: "price", t: "Цена", r: 1, h: x => `<b>${money(x.price)}</b>`}]});
     }
-  } catch (e) { $("#drawer .drawer-b").innerHTML = stateBox("error", "Не удалось загрузить подарок", esc(e.message)); }
+  } catch (e) { if (seq === DRAWER_SEQ && $("#drawer .drawer-b")) $("#drawer .drawer-b").innerHTML = stateBox("error", "Не удалось загрузить подарок", esc(e.message)); }
 }
 function openCollection(name, M) {
+  DRAWER_SEQ++;
   const ms = M.filter(r => r.collection === name).sort((a, b) => b.sales - a.sales);
   openDrawer(dHead(ms.find(x => x.slug)?.slug, name, `${ms.length} моделей · ${num(sum(ms.map(x => x.sales)), 0)} продаж за 72 ч`) + `<div class="drawer-b">
     ${panel("Оценка по моделям", chartBox("dr-col"), {hint: "оценка Safe Sniper, TON"})}
@@ -681,6 +686,7 @@ function statusTag(t) {
   return `<span class="tag">${esc(t.state || "куплен")}</span>`;
 }
 function openTrade(t, offers) {
+  DRAWER_SEQ++;
   const of = (offers || []).filter(o => o.trade_id === t.id);
   openDrawer(dHead(t.slug, t.title, `${esc(t.collection)} · ${esc(t.market || "")}`) + `<div class="drawer-b">
     <div class="kpis">${kpi("Покупка", money(t.cost), dt(t.buy_ts))}${kpi(t.sell_ts ? "Продажа" : "Выставлен за", money(t.sell_ts ? t.sale_price : t.est_value), t.sell_ts ? dt(t.sell_ts) : "")}
@@ -715,7 +721,8 @@ async function pageTrades(el) {
     </div><div class="panel" id="tr-t"></div>`;
     const filtered = () => {
       const f = fs.period === "all" ? 0 : Date.now() / 1000 - +fs.period * 86400;
-      return T.filter(t => (!fs.col || t.collection === fs.col) && (t.buy_ts || 0) >= f &&
+      const when = t => fs.kind === "buy" ? t.buy_ts : ["sell", "win", "loss"].includes(fs.kind) ? t.sell_ts : (t.sell_ts || t.buy_ts);
+      return T.filter(t => (!fs.col || t.collection === fs.col) && (when(t) || 0) >= f &&
         (fs.kind === "all" || (fs.kind === "buy" && !t.sell_ts) || (fs.kind === "sell" && t.sell_ts) || (fs.kind === "win" && t.net_profit > 0) || (fs.kind === "loss" && t.net_profit < 0)));
     };
     const draw = () => table($("#tr-t"), {state: fs, rows: filtered(), onRow: t => openTrade(t, d.offers), empty: empty("Сделок нет", "под выбранные фильтры ничего не подходит"), cols: [
@@ -805,7 +812,7 @@ async function pageAnalytics(el) {
     mkChart("an-7", {type: "scatter", data: {datasets: [
       {data: C.map(t => ({x: t.cost, y: t.sale_price, t: t.title})), backgroundColor: C.map(t => t.net_profit >= 0 ? css("--up") : css("--down")), pointRadius: 5},
       {type: "line", data: [{x: 0, y: 0}, {x: mx, y: mx}], borderColor: css("--line-2"), borderDash: [4, 4], borderWidth: 1, pointRadius: 0}]}, options: so});
-    const hb = bucket(C.map(t => t.duration / 3600), [0, 1, 6, 12, 24, 48, 96, 168, Infinity]); histo("an-8", hb.labels, hb.counts, "--accent", " сделок");
+    const hb = bucket(C.filter(t => t.duration != null).map(t => t.duration / 3600), [0, 1, 6, 12, 24, 48, 96, 168, Infinity]); histo("an-8", hb.labels, hb.counts, "--accent", " сделок");
     const rb = bucket(C.map(t => t.roi), [-Infinity, -10, 0, 5, 10, 20, 50, Infinity]);
     rb.labels = rb.labels.map(l => l.replace("-Infinity–", "< ")); histo("an-9", rb.labels, rb.counts, "--up", " сделок");
   } catch (e) { el.innerHTML = stateBox("error", "Не удалось построить аналитику", esc(e.message)); }
@@ -898,13 +905,22 @@ async function pageSettings(el) {
 /* ============================== каркас ============================== */
 const RENDER = {dashboard: pageDashboard, live: pageLive, sniper: pageSniper, market: pageMarket, portfolio: pagePortfolio, trades: pageTrades, analytics: pageAnalytics, system: pageSystem, settings: pageSettings};
 function current() { const p = location.hash.replace(/^#\/?/, "").split("?")[0]; return RENDER[p] ? p : "dashboard"; }
+/* Каждый показ страницы рисуется в свой контейнер: запоздавший ответ старой страницы пишет в отсоединённый
+   узел и не затирает новую. При повторном показе той же страницы (автообновление) прокрутка сохраняется. */
+let RENDER_SEQ = 0, SHOWN = null;
 async function render() {
-  const p = current(), meta = PAGES.find(x => x.id === p);
+  const p = current(), meta = PAGES.find(x => x.id === p), seq = ++RENDER_SEQ;
+  const page = $("#page"), same = SHOWN === p, y = scrollY;
+  SHOWN = p;
   $$("#nav a").forEach(a => a.classList.toggle("on", a.dataset.p === p));
   $("#page-title").textContent = meta.t; $("#page-sub").textContent = meta.sub;
   document.title = meta.t + " · Gift Terminal";
+  if (same) page.style.minHeight = page.offsetHeight + "px";   // пока грузится, высота не схлопывается
   destroyCharts();
-  await RENDER[p]($("#page"));
+  const box = document.createElement("div");
+  page.replaceChildren(box);
+  try { await RENDER[p](box); }
+  finally { if (seq === RENDER_SEQ) { page.style.minHeight = ""; if (same) scrollTo(0, y); } }
 }
 function nav() {
   let g = "", html = "";
