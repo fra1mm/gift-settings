@@ -410,7 +410,7 @@ async function pageLive(el) {
             <div class="live-row dim"><span>${esc(x.market)}</span><span>${x.gone ? "уже продан" : "в ленте " + ago(x.ts)}</span></div>
             <div class="live-act">${x.buy_link ? `<a class="btn primary" target="_blank" rel="noopener" href="${esc(x.buy_link)}">${ic("cart")}Открыть</a>` : ""}${x.slug ? `<a class="btn opt-btn" target="_blank" rel="noopener" href="${esc(nftLink(x.slug))}">${ic("gift")}Подарок</a>` : ""}</div>
           </div></div>`;
-      }).join("")}</div>${rows.length > shown.length ? `<div class="more-row"><button class="btn" id="lv-more">Показать ещё (${rows.length - shown.length})</button></div>` : ""}` : empty("Сейчас выгодных лотов нет", d.note || "Бот сравнивает каждый лот из ленты с медианой реальных продаж модели за 7 дней. Рискованные (большой разброс цен, меньше 5 продаж) скрыты.");
+      }).join("")}</div>${rows.length > shown.length ? `<div class="more-row"><button class="btn" id="lv-more">Показать ещё (${rows.length - shown.length})</button></div>` : ""}` : empty("Сейчас выгодных лотов нет", d.note || "Каждый лот из ленты сравнивается с медианой реальных продаж той же модели с тем же фоном за 7 дней (и за сутки, если она ниже). Скрыты: меньше 5 продаж, большой разброс цен, цена за сутки упала больше чем на 10%.");
       const more = $("#lv-more"); if (more) more.onclick = () => { fs.limit = (fs.limit || 20) + 20; draw(); };
     };
     const A = d.almost || [];
