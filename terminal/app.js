@@ -77,7 +77,7 @@ async function api(path, {fresh} = {}) {
   cache[path] = {t: Date.now(), d};
   return d;
 }
-function resetData() { resetData(); if (STATIC) BUNDLE_T = 0; }
+function resetData() { for (const k in cache) delete cache[k]; if (STATIC) BUNDLE_T = 0; }
 
 /* ---------- сайт на GitHub Pages: данные лежат одним зашифрованным файлом ---------- */
 const STATIC = typeof window.GT_STATIC === "string" ? window.GT_STATIC : null;
@@ -89,13 +89,36 @@ async function fetchEnc() {
   if (!r.ok) throw new Error("Не удалось скачать данные: HTTP " + r.status);
   return r.json();
 }
+/* Ключ - неизвлекаемый CryptoKey: им можно расшифровать, но нельзя достать его байты (даже из IndexedDB).
+   «Запомнить» хранит этот объект в IndexedDB этого сайта; «выйти на всех устройствах» = новая соль в publish.py --setup. */
 async function deriveKey(pass, env) {
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({name: "PBKDF2", hash: "SHA-256", salt: b64(env.salt), iterations: env.iter}, base, 256);
-  return new Uint8Array(bits);
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({name: "PBKDF2", hash: "SHA-256", salt: b64(env.salt), iterations: env.iter},
+    base, {name: "AES-GCM", length: 256}, false, ["decrypt"]);
 }
-async function decrypt(env, raw) {
-  const k = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+const keyDb = {
+  open() {
+    return new Promise((ok, bad) => {
+      const r = indexedDB.open("gift-terminal", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("keys");
+      r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error);
+    });
+  },
+  async run(mode, fn) {
+    const db = await this.open();
+    try {
+      return await new Promise((ok, bad) => {
+        const tx = db.transaction("keys", mode), req = fn(tx.objectStore("keys"));
+        tx.oncomplete = () => ok(req.result); tx.onerror = tx.onabort = () => bad(tx.error);
+      });
+    } finally { db.close(); }
+  },
+  async get() { try { return await this.run("readonly", s => s.get("key")) || null; } catch (e) { return null; } },
+  async set(v) { try { await this.run("readwrite", s => s.put(v, "key")); } catch (e) {} },
+  async clear() { try { await this.run("readwrite", s => s.delete("key")); } catch (e) {} },
+};
+store.set("key", null);   // старый формат: сырые байты ключа в localStorage - стираем
+async function decrypt(env, k) {
   const plain = await crypto.subtle.decrypt({name: "AES-GCM", iv: b64(env.iv)}, k, b64(env.ct));
   const text = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
   return JSON.parse(text);
@@ -106,16 +129,16 @@ function unlockForm(env, msg = "") {
     box.innerHTML = `<form class="lock-card"><img src="logo.svg" alt="" width="36" height="36"><h1>Gift Terminal</h1>
       <p>Данные зашифрованы. Введи пароль, который задал на ПК.</p>
       <input type="password" id="lk-p" autocomplete="current-password" placeholder="Пароль" required>
-      <label><input type="checkbox" id="lk-r" checked> запомнить на этом устройстве</label>
+      <label><input type="checkbox" id="lk-r"> запомнить на этом устройстве (только на своём)</label>
       <div class="lock-err">${esc(msg)}</div><button class="btn primary" type="submit">Открыть</button></form>`;
     document.body.appendChild(box); $("#lk-p", box).focus();
     $("form", box).onsubmit = async e => {
       e.preventDefault(); const btn = $("button", box); btn.disabled = true; btn.textContent = "Проверяю…";
       try {
-        const raw = await deriveKey($("#lk-p", box).value, env);
-        const data = await decrypt(env, raw);
-        if ($("#lk-r", box).checked) store.set("key", {salt: env.salt, k: btoa(String.fromCharCode(...raw))});
-        box.remove(); resolve({raw, data});
+        const k = await deriveKey($("#lk-p", box).value, env);
+        const data = await decrypt(env, k);
+        if ($("#lk-r", box).checked) await keyDb.set({salt: env.salt, k});
+        box.remove(); resolve({k, data});
       } catch (err) { btn.disabled = false; btn.textContent = "Открыть"; $(".lock-err", box).textContent = "Неверный пароль"; }
     };
   });
@@ -123,14 +146,14 @@ function unlockForm(env, msg = "") {
 async function loadBundle() {
   if (BUNDLE && Date.now() - BUNDLE_T < 300000) return BUNDLE;
   const env = await fetchEnc();
-  if (KEY && KEY.salt === env.salt) { BUNDLE = await decrypt(env, KEY.raw); }
+  if (KEY && KEY.salt === env.salt) { BUNDLE = await decrypt(env, KEY.k); }
   else {
-    const saved = store.get("key", null);
+    const saved = await keyDb.get();
     let ok = false;
-    if (saved && saved.salt === env.salt) {
-      try { const raw = b64(saved.k); BUNDLE = await decrypt(env, raw); KEY = {salt: env.salt, raw}; ok = true; } catch (e) { store.set("key", null); }
-    }
-    if (!ok) { const r = await unlockForm(env, KEY ? "Пароль сменился, введи новый" : ""); BUNDLE = r.data; KEY = {salt: env.salt, raw: r.raw}; }
+    if (saved && saved.salt === env.salt && saved.k) {
+      try { BUNDLE = await decrypt(env, saved.k); KEY = {salt: env.salt, k: saved.k}; ok = true; } catch (e) { await keyDb.clear(); }
+    } else if (saved) await keyDb.clear();   // соль сменилась: выход на всех устройствах
+    if (!ok) { const r = await unlockForm(env, KEY || saved ? "Пароль сменился, введи новый" : ""); BUNDLE = r.data; KEY = {salt: env.salt, k: r.k}; }
   }
   BUNDLE_T = Date.now();
   return BUNDLE;
@@ -151,7 +174,7 @@ async function staticApi(path) {
   if (!(name in B)) throw new Error("нет данных: " + name);
   return B[name];
 }
-function lockSite() { store.set("key", null); KEY = null; BUNDLE = null; location.reload(); }
+async function lockSite() { store.set("key", null); await keyDb.clear(); KEY = null; BUNDLE = null; location.reload(); }
 
 let META = null;
 
@@ -253,6 +276,7 @@ function bucket(values, edges) {
 /* ============================== страницы ============================== */
 const PAGES = [
   {id: "dashboard", t: "Dashboard", icon: "dashboard", grp: "Обзор", sub: "Сводка по боту, прибыли и событиям"},
+  {id: "live", t: "Лайв", icon: "zap", grp: "Торговля", sub: "Интересные подарки прямо сейчас и аукционы"},
   {id: "sniper", t: "Sniper", icon: "sniper", grp: "Торговля", sub: "Параметры автопокупки и найденные лоты"},
   {id: "market", t: "Market", icon: "market", grp: "Торговля", sub: "Срез рынка MRKT по коллекциям и моделям"},
   {id: "portfolio", t: "Portfolio", icon: "portfolio", grp: "Торговля", sub: "Подарки, купленные ботом"},
@@ -332,6 +356,67 @@ function renderFeed(el, events) {
         <div class="p">${e.price != null ? money(e.price) : ""}${e.pct != null ? `<div class="up" style="font-size:12px">${pct(e.pct)}</div>` : ""}</div></div>`;
     }).join("") : empty("Событий нет"));
   $$("#feed-seg button", el).forEach(b => b.onclick = () => { store.set("feed-filter", b.dataset.k); renderFeed(el, events); });
+}
+
+/* ---------- Лайв: интересные подарки и аукционы ---------- */
+async function pageLive(el) {
+  const fs = st("live", {q: "", minPct: "", hideGone: true});
+  el.innerHTML = `<div class="kpis" id="lv-kpi">${loading()}</div><div id="lv-auc"></div><div class="section-t">Интересные подарки</div><div id="lv-f"></div><div id="lv-cards">${loading()}</div>`;
+  try {
+    const d = await api("live");
+    const D = d.deals || [];
+    const best = D.filter(x => !x.gone)[0];
+    $("#lv-kpi").innerHTML =
+      kpi("Лотов за 2 ч", num(d.lots_seen ?? 0, 0), d.last_ts ? "последний " + ago(d.last_ts) : "лента пуста") +
+      kpi("Выгодных сейчас", num(D.filter(x => !x.gone).length, 0), "дешевле реальных продаж") +
+      kpi("Лучший", best ? pct(best.pct) : "—", best ? esc(best.collection + " · " + best.model) : "", {cls: best ? "up" : ""}) +
+      kpi("Аукционы", d.auctions?.available ? "есть" : "нет данных", "см. ниже", {na: !d.auctions?.available});
+    $("#lv-auc").innerHTML = d.auctions?.available ? "" : banner("warn",
+      `<b>🔨 Лайв-аукционы пока не показываются.</b><br>Tonnel: ${esc(d.auctions?.tonnel || "")}.<br>Portals: ${esc(d.auctions?.portals || "")}.`);
+    $("#lv-f").innerHTML = `<div class="filters">
+      <input class="grow" id="lv-q" placeholder="Поиск по коллекции, модели, фону" value="${esc(fs.q)}">
+      <input type="number" id="lv-min" placeholder="Прибыль от, %" style="width:130px" value="${esc(fs.minPct)}">
+      <label><input type="checkbox" id="lv-gone" ${fs.hideGone ? "checked" : ""}> скрыть уже проданные</label></div>`;
+    const draw = () => {
+      const qq = fs.q.toLowerCase(), mp = parseFloat(fs.minPct);
+      const rows = D.filter(x => (!fs.hideGone || !x.gone) && (!qq || [x.collection, x.model, x.backdrop].join(" ").toLowerCase().includes(qq)) && (isNaN(mp) || x.pct >= mp));
+      $("#lv-cards").innerHTML = rows.length ? `<div class="live-grid">${rows.map(x => {
+        const src = x.photo || img(x.slug);
+        const title = x.collection + (x.number ? " #" + x.number : "");
+        return `<div class="live-card ${x.gone ? "gone" : ""}">
+          <div class="live-img">${src ? `<img loading="lazy" src="${esc(src)}" alt="" onerror="this.remove()">` : ""}<span class="tag ${x.pct >= 12 ? "up" : "acc"} live-pct">${pct(x.pct, 0)}</span></div>
+          <div class="live-b">
+            <div class="strong">${esc(title)}</div>
+            <div class="sub2">${esc(x.model)}${x.backdrop ? " · " + esc(x.backdrop) : ""}${x.mono ? ' <span class="tag acc" title="цвет модели = цвет фона, цена по продажам той же модели на том же фоне">⚫ монохром</span>' : ""}</div>
+            <div class="live-row"><span class="dim">Цена</span><b>${money(x.price)}</b></div>
+            <div class="live-row"><span class="dim">Продаётся ~</span><span>${money(x.median)} <span class="dim">(${x.sales} пр.)</span></span></div>
+            <div class="live-row"><span class="dim">Прибыль</span><span class="up">${money(x.profit, {sign: true})}</span></div>
+            <div class="live-row"><span class="dim">Скидка · разброс</span><span>${pct(x.discount, 0, false)} · ${pct(x.spread, 0, false)}</span></div>
+            <div class="live-row dim"><span>${esc(x.market)}</span><span>${x.gone ? "уже продан" : "в ленте " + ago(x.ts)}</span></div>
+            <div class="live-act">${x.buy_link ? `<a class="btn primary" target="_blank" rel="noopener" href="${esc(x.buy_link)}">${ic("cart")}Открыть</a>` : ""}${x.slug ? `<a class="btn" target="_blank" rel="noopener" href="${esc(nftLink(x.slug))}">${ic("gift")}Подарок</a>` : ""}</div>
+          </div></div>`;
+      }).join("")}</div>` : empty("Сейчас выгодных лотов нет", d.note || "Бот сравнивает каждый лот из ленты с медианой реальных продаж модели за 7 дней. Рискованные (большой разброс цен, меньше 5 продаж) скрыты.");
+    };
+    const A = d.almost || [];
+    if (A.length) {
+      const box = document.createElement("div");
+      box.innerHTML = `<div class="section-t">Почти выгодные (ближе всех к цене реальных продаж)</div><div class="panel" id="lv-al"></div>`;
+      el.appendChild(box);
+      table($("#lv-al"), {state: st("live-al", {sort: "pct", dir: -1}), rows: A, pageSize: 15, cols: [
+        {k: "collection", t: "Подарок", h: x => giftCell(x.slug, x.collection + (x.number ? " #" + x.number : ""), x.model + (x.backdrop ? " · " + x.backdrop : "") + (x.mono ? " · ⚫ монохром" : ""))},
+        {k: "price", t: "Цена", r: 1, h: x => `<b>${money(x.price)}</b>`},
+        {k: "median", t: "Продаётся ~", r: 1, h: x => money(x.median)},
+        {k: "sales", t: "Продаж 7 дн", r: 1},
+        {k: "pct", t: "Итог", r: 1, h: x => `<span class="${pnlCls(x.pct)}">${pct(x.pct)}</span>`},
+        {k: "ts", t: "В ленте", h: x => ago(x.ts)},
+        {k: "buy_link", t: "", h: x => x.buy_link ? `<a target="_blank" rel="noopener" href="${esc(x.buy_link)}">открыть</a>` : ""},
+      ]});
+    }
+    $("#lv-q").addEventListener("input", e => { fs.q = e.target.value; draw(); });
+    $("#lv-min").addEventListener("input", e => { fs.minPct = e.target.value; draw(); });
+    $("#lv-gone").addEventListener("change", e => { fs.hideGone = e.target.checked; draw(); });
+    draw();
+  } catch (e) { el.innerHTML = stateBox("error", "Не удалось загрузить лайв", esc(e.message)); }
 }
 
 /* ---------- Sniper ---------- */
@@ -816,7 +901,7 @@ async function pageSettings(el) {
 }
 
 /* ============================== каркас ============================== */
-const RENDER = {dashboard: pageDashboard, sniper: pageSniper, market: pageMarket, portfolio: pagePortfolio, trades: pageTrades, analytics: pageAnalytics, system: pageSystem, settings: pageSettings};
+const RENDER = {dashboard: pageDashboard, live: pageLive, sniper: pageSniper, market: pageMarket, portfolio: pagePortfolio, trades: pageTrades, analytics: pageAnalytics, system: pageSystem, settings: pageSettings};
 function current() { const p = location.hash.replace(/^#\/?/, "").split("?")[0]; return RENDER[p] ? p : "dashboard"; }
 async function render() {
   const p = current(), meta = PAGES.find(x => x.id === p);
