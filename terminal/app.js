@@ -441,6 +441,7 @@ async function pageLive(el) {
   el.innerHTML = `<div class="kpis" id="lv-kpi">${loading()}</div><div id="lv-f"></div><div id="lv-cards">${loading()}</div>
     ${more("lv-almost", "Почти выгодные", "ближе всех к цене реальных продаж")}
     ${more("lv-market", "Рынок", "коллекции, модели, фоны")}
+    ${more("lv-cross", "Арбитраж Portals ↔ MRKT", "только сигналы, по уже собранным данным")}
     ${more("lv-alloc", "Стратегии и бюджеты", "бюджеты стратегий, траты за сутки, итоги своих сделок")}
     ${more("lv-watch", "Наблюдение и упущенные", "список /watch, оповещения, лоты A/B, которые купили другие")}`;
   try {
@@ -499,6 +500,12 @@ async function pageLive(el) {
         ]});
       },
       "lv-market": marketSection,
+      "lv-cross": async body => {
+        const c = await api("cross");
+        const S = c.signals || [];
+        body.innerHTML = `<div class="panel" style="padding:12px 14px"><div class="sub2">Лотов MRKT за 2 ч: ${num(c.mrkt_lots || 0, 0)} (MRKT опрашивается раз в 30 мин). Бот ничего не покупает - покупку, вывод и перевод делаешь сам.</div>
+          ${S.length ? S.map(x => `<div class="live-row"><span>${esc(x.lot.collection + (x.lot.number ? " #" + x.lot.number : "") + " · " + x.lot.model)} <span class="tag acc">${x.dir === "mrkt->portals" ? "MRKT → Portals" : "Portals → MRKT"}</span>${x.suspicious ? ' <span class="tag down" title="слишком дёшево против рынка: другой фон или ошибка в данных">подозрительно</span>' : ""}</span><span>${money(x.buy)} → ${money(x.sell)} <span class="up">${money(x.profit, {sign: true})} · ${pct(x.pct, 0)}</span></span></div><div class="sub2" style="margin:-4px 0 8px">${esc(x.basis)}</div>`).join("") : `<div class="sub2">Сейчас выгодных расхождений нет</div>`}</div>`;
+      },
       "lv-alloc": async body => {
         const a = await api("allocator");
         const names = {fast_flip: "Fast Flip", standard: "Обычная автопокупка", sniper: "Снайпер", offers: "Офферы"};
