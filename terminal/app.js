@@ -440,7 +440,8 @@ async function pageLive(el) {
   const fs = st("live", {q: "", minPct: "", hideGone: true, limit: 20});
   el.innerHTML = `<div class="kpis" id="lv-kpi">${loading()}</div><div id="lv-f"></div><div id="lv-cards">${loading()}</div>
     ${more("lv-almost", "Почти выгодные", "ближе всех к цене реальных продаж")}
-    ${more("lv-market", "Рынок", "коллекции, модели, фоны")}`;
+    ${more("lv-market", "Рынок", "коллекции, модели, фоны")}
+    ${more("lv-watch", "Наблюдение и упущенные", "список /watch, оповещения, лоты A/B, которые купили другие")}`;
   try {
     const d = await api("live");
     const D = d.deals || [];
@@ -497,6 +498,18 @@ async function pageLive(el) {
         ]});
       },
       "lv-market": marketSection,
+      "lv-watch": async body => {
+        const w = await api("watch");
+        const W = w.watch || [], M = w.missed || [], AL = w.alerts || [];
+        body.innerHTML = `<div class="panel" style="padding:12px 14px">
+          <div class="bt-h">Список наблюдения (${num(W.length, 0)})</div>
+          ${W.length ? W.map(x => `<div class="live-row"><span>${esc(x.id + ". " + x.collection + " · " + x.model + (x.backdrop ? " · " + x.backdrop : ""))}</span><b>до ${money(x.target)}</b></div>`).join("") : `<div class="sub2">Пусто. В Telegram: /watch Коллекция | Модель 25</div>`}
+          <div class="bt-h">Последние оповещения</div>
+          ${AL.length ? AL.slice(0, 15).map(a => `<div class="live-row"><span class="dim">${ago(a.ts)}</span><span>${esc((a.text || "").replace(/<[^>]+>/g, ""))}</span></div>`).join("") : `<div class="sub2">Пока не было</div>`}
+          <div class="bt-h">Упущенные (класс A/B, купили другие за сутки): ${num(w.missed_summary?.n || 0, 0)}${w.missed_summary?.n ? ` · A ${w.missed_summary.A} · B ${w.missed_summary.B} · медиана выгоды ${pct(w.missed_summary.median_pct, 0)}` : ""}</div>
+          ${M.slice(0, 30).map(x => `<div class="live-row"><span>${esc(x.collection + " #" + x.number + " · " + x.model)} <span class="tag ${x.cls === "A" ? "up" : "acc"}">${esc(x.cls)}</span></span><span>${money(x.price)} → ~${money(x.value)} <span class="up">${pct(x.pct, 0)}</span></span></div>`).join("")}
+        </div>`;
+      },
     });
   } catch (e) { el.innerHTML = stateBox("error", "Не удалось загрузить лайв", esc(e.message)); }
 }
@@ -562,11 +575,15 @@ function qualityHtml(signals) {
 
 function backtestHtml(bt) {
   if (!bt || !bt.ready) return stateBox("empty", "Бэктест ещё не посчитан", "Панель считает его раз в сутки на копии базы");
-  const strat = (bt.strategies || []).length ? `<div class="bt-h">Стратегии (лимиты: ${num(bt.limits?.buys_day ?? 5, 0)} покупок / ${num(bt.limits?.spend_day ?? 60, 0)} TON в сутки, до ${num(bt.limits?.max_buy ?? 20, 0)} TON за лот)</div><div class="tbl" style="max-height:none"><table><thead><tr>
+  const stratTbl = (rows, head) => `<div class="bt-h">${head}</div><div class="tbl" style="max-height:none"><table><thead><tr>
       <th>стратегия</th><th class="r">сделок</th><th class="r">в день</th><th class="r">в плюсе</th><th class="r">медиана ROI</th><th class="r">итог после комиссии</th><th class="r">макс. просадка</th><th class="r">на TON·день</th></tr></thead><tbody>
-      ${bt.strategies.map(r => `<tr><td>${esc(r.title)}</td><td class="r">${num(r.trades, 0)}</td><td class="r">${num(r.per_day, 1)}</td><td class="r">${r.win_pct == null ? "—" : pct(r.win_pct, 0, false)}</td>
+      ${rows.map(r => `<tr><td>${esc(r.title)}</td><td class="r">${num(r.trades, 0)}</td><td class="r">${num(r.per_day, 1)}</td><td class="r">${r.win_pct == null ? "—" : pct(r.win_pct, 0, false)}</td>
         <td class="r ${pnlCls(r.median_roi)}">${r.median_roi == null ? "—" : pct(r.median_roi)}</td><td class="r ${pnlCls(r.net_ton)}">${money(r.net_ton, {sign: true})}</td>
-        <td class="r down">${money(r.max_drawdown_ton)}</td><td class="r">${r.profit_per_ton_day == null ? "—" : num(r.profit_per_ton_day, 3)}</td></tr>`).join("")}</tbody></table></div>` : "";
+        <td class="r down">${money(r.max_drawdown_ton)}</td><td class="r">${r.profit_per_ton_day == null ? "—" : num(r.profit_per_ton_day, 3)}</td></tr>`).join("")}</tbody></table></div>`;
+  const lim = `${num(bt.limits?.buys_day ?? 5, 0)} покупок / ${num(bt.limits?.spend_day ?? 60, 0)} TON в сутки, до ${num(bt.limits?.max_buy ?? 20, 0)} TON за лот`;
+  const strat = (bt.strategies || []).length ? stratTbl(bt.strategies, `Стратегии, оптимистично (${lim})`) +
+    ((bt.pessimistic?.strategies || []).length ? stratTbl(bt.pessimistic.strategies, `Стратегии, пессимистично (${num((bt.pessimistic.miss_rate || 0) * 100, 0)}% лотов перехватывают, продажа по p25)`) : "") +
+    (bt.assumptions ? `<div class="sub2" style="padding:10px 14px">${esc(bt.assumptions)}</div>` : "") : "";
   return strat + bt.variants.map(v => `<div class="bt-h">${esc(v.name)}</div><div class="tbl" style="max-height:none"><table><thead><tr>
       <th class="r">порог выгоды</th><th class="r">сделок в день</th><th class="r">продано по цели</th><th class="r">в среднем</th><th class="r">медиана ROI</th><th class="r">итого</th></tr></thead><tbody>
       ${v.rows.map(r => `<tr><td class="r">от ${r.threshold}%</td><td class="r">${num(r.per_day, 1)}</td><td class="r">${pct(r.hit_pct, 0, false)}</td>
