@@ -771,24 +771,29 @@ async function openLot(x) {
   const ch = n => n == null ? "—" : `<span class="${pnlCls(n)}">${pct(n)}</span>`;
   const row = (k, val, t = "") => `<div class="k"${t ? ` title="${esc(t)}"` : ""}>${k}</div><div class="v">${val}</div>`;
   const link = nftLink(x.slug);
-  openDrawer(dHead(x.slug, title, sub) + `<div class="drawer-b">
-    <div class="kpis">
-      ${kpi("Цена лота", money(x.price), x.gone ? "уже продан" : "в ленте " + ago(x.ts))}
-      ${kpi("Продаётся ~", money(x.median), `${x.sales} продаж за 7 дн, этот фон`)}
-      ${kpi("Прибыль", money(x.profit, {sign: true}), pct(x.pct) + " после комиссий", {cls: pnlCls(x.profit)})}
+  /* v58: карточка лота в стиле «Вердикт» - ответ сверху, три числа, линия продаж, последние продажи; детали свёрнуты */
+  const verdict = x.gone ? ["down", "Уже продан"] : x.pct == null ? ["", "Нет оценки"]
+    : x.pct >= 12 ? ["up", "Выгодно · " + pct(x.pct)] : x.pct > 0 ? ["warn", "Мало выгоды · " + pct(x.pct)] : ["down", "Невыгодно · " + pct(x.pct)];
+  const seg = (id, items, cur) => `<div class="lotb-seg" id="${id}">${items.map(([k, t]) => `<button data-k="${k}" class="${cur === k ? "on" : ""}">${t}</button>`).join("")}</div>`;
+  openDrawer(dHead(x.slug, title, sub) + `<div class="drawer-b lotb">
+    <div class="lotb-pill ${verdict[0]}"><i></i>${verdict[1]}</div>
+    <div class="lotb-kpis">
+      <div><div class="k">Цена</div><div class="v">${money(x.price)}</div><div class="s">${x.gone ? "уже продан" : "в ленте " + ago(x.ts)}</div></div>
+      <div><div class="k">Продаётся ~</div><div class="v">${money(x.median)}</div><div class="s">${num(x.sales, 0)} продаж · 7 дн</div></div>
+      <div><div class="k">Прибыль</div><div class="v ${pnlCls(x.profit)}">${money(x.profit, {sign: true})}</div><div class="s">после комиссий</div></div>
     </div>
-    <div class="live-act">${x.buy_link ? `<a class="btn primary" target="_blank" rel="noopener" href="${esc(x.buy_link)}">${ic("cart")}Открыть лот</a>` : ""}${link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(link)}">${ic("gift")}Подарок в Telegram</a>` : ""}<button class="btn" id="lot-model">${ic("market")}Вся модель</button></div>
-    ${panel("Продажи", `<div class="filters" style="margin:0 0 10px">
-        <div class="seg" id="lot-bd">${[["bd", "Этот фон"], ["all", "Вся модель"]].map(([k, t]) => `<button data-k="${k}" class="${fs.bd === k ? "on" : ""}">${t}</button>`).join("")}</div>
-        <div class="seg" id="lot-days">${[[7, "7 дн"], [30, "30 дн"], [0, "Всё"]].map(([k, t]) => `<button data-k="${k}" class="${fs.days === k ? "on" : ""}">${t}</button>`).join("")}</div></div>
-      <div id="lot-chart"></div><div class="sub2" id="lot-sum" style="margin-top:8px"></div>`, {hint: "реальные продажи модели из базы бота (последние 300)"})}
-    ${panel("Последние продажи", `<div id="lot-st"></div>`, {flush: true})}
-    ${panel("Этот лот", `<div class="kv">
-      ${row("Цена", `<b>${money(x.price)}</b>`)}
-      ${row("Продаётся ~ (медиана, этот фон)", `${money(x.median)} <span class="dim">${x.sales} пр.</span>`, "медиана продаж той же модели на том же фоне за 7 дней (и за сутки, если ниже)")}
+    <div class="lotb-chart">
+      <div class="lotb-tabs">${seg("lot-bd", [["bd", "Этот фон"], ["all", "Вся модель"]], fs.bd)}${seg("lot-days", [[7, "7 дн"], [30, "30 дн"], [0, "Всё"]], fs.days)}</div>
+      <div id="lot-chart"></div>
+      <div class="lotb-legend"><span><i class="ln"></i>продажи</span><span><i class="dash up"></i>цена лота</span><span><i class="dash"></i>продаётся ~</span></div>
+      <div class="lotb-sum" id="lot-sum"></div>
+    </div>
+    <div class="lotb-sales" id="lot-st"></div>
+    <div class="lotb-act">${x.buy_link ? `<a class="btn primary" target="_blank" rel="noopener" href="${esc(x.buy_link)}">Открыть лот</a>` : ""}${link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(link)}">Telegram</a>` : ""}<button class="btn" id="lot-model">Вся модель</button></div>
+    <details class="lotb-more"><summary>Подробнее о лоте</summary><div class="kv">
       ${row("Выставим за", money(x.resale), "чуть ниже медианы, чтобы ушло быстро")}
-      ${row("Прибыль", `<span class="${pnlCls(x.profit)}">${money(x.profit, {sign: true})} · ${pct(x.pct)}</span>`)}
       ${x.ptd != null ? row("Прибыль на TON·день", pct(x.ptd * 100, 1), "ожидаемая прибыль с учётом времени до продажи") : ""}
+      ${row("Прибыль, %", `<span class="${pnlCls(x.profit)}">${pct(x.pct)}</span>`)}
       ${row("Скидка к медиане", pct(x.discount, 1, false))}
       ${row("Разброс цен продаж", pct(x.spread, 1, false), "межквартильный размах / медиана")}
       ${v.cls && v.cls !== "?" ? row("Класс", `<span class="tag ${v.cls === "A" ? "up" : v.cls === "C" ? "down" : "acc"}">${esc(v.cls)}</span>${v.why ? ` <span class="dim">${esc(v.why)}</span>` : ""}`) : ""}
@@ -801,21 +806,20 @@ async function openLot(x) {
       ${x.mono ? row("Монохром", "да · цена по тому же фону") : ""}
       ${row("Площадка", esc(x.market || "—"))}
       ${row("Замечен в ленте", `${dt(x.ts)} <span class="dim">${ago(x.ts)}</span>`)}
-      ${row("Статус", x.gone ? '<span class="tag down">уже продан</span>' : '<span class="tag up">в продаже</span>')}
-    </div>`)}
-    ${I ? panel("Модель целиком", `<div class="kv">
-      ${row("Медиана 7 дн (все фоны)", money(I.median_7d))}
-      ${row("Цена за 24 ч / 7 дн", `${ch(I.change_24h_pct)} / ${ch(I.change_7d_pct)}`)}
-      ${row("Лотов за 24 ч", `${num(I.listings_24h, 0)} <span class="dim">(было ${num(I.listings_prev_24h, 0)})</span>`)}
-      ${row("Мои сделки", `${num(I.own.trades, 0)}${I.own.closed ? ` · итог ${money(I.own.pnl, {sign: true})}` : ""}`)}
-    </div>`, {hint: "только база бота"}) : ""}
+      ${I ? row("Медиана модели 7 дн (все фоны)", money(I.median_7d)) : ""}
+      ${I ? row("Цена модели за 24 ч / 7 дн", `${ch(I.change_24h_pct)} / ${ch(I.change_7d_pct)}`) : ""}
+      ${I ? row("Лотов модели за 24 ч", `${num(I.listings_24h, 0)} <span class="dim">(было ${num(I.listings_prev_24h, 0)})</span>`) : ""}
+      ${I ? row("Мои сделки с моделью", `${num(I.own.trades, 0)}${I.own.closed ? ` · итог ${money(I.own.pnl, {sign: true})}` : ""}`) : ""}
+    </div></details>
   </div>`);
   $("#lot-model").onclick = () => openGift(x.collection, x.model);
+  let expanded = false;
   const draw = () => {
     const t0 = Date.now() / 1000;
     const inPer = s => !fs.days || s.ts >= t0 - fs.days * 86400;
-    const mine = S.filter(s => inPer(s) && bk && bdKey(s.backdrop) === bk);
-    const other = S.filter(s => inPer(s) && !(bk && bdKey(s.backdrop) === bk));
+    const isMine = s => bk && bdKey(s.backdrop) === bk;
+    const mine = S.filter(s => inPer(s) && isMine(s));
+    const other = S.filter(s => inPer(s) && !isMine(s));
     const sel = fs.bd === "bd" ? mine : [...mine, ...other];
     const box = $("#lot-chart");
     if (!sel.length) {
@@ -825,30 +829,38 @@ async function openLot(x) {
       if (!$("#dr-lot")) box.innerHTML = chartBox("dr-lot");
       const pts = a => [...a].sort((p, q) => p.ts - q.ts).map(s => ({x: s.ts, y: ccyVal(s.price), s}));
       const xs = sel.map(s => s.ts), x0 = Math.min(...xs, x.ts), x1 = Math.max(...xs, x.ts);
-      const ref = (label, y, color) => ({type: "line", label, data: [{x: x0, y: ccyVal(y)}, {x: x1, y: ccyVal(y)}], borderColor: color, borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 0, fill: false});
-      const acc = css("--accent"), mut = css("--muted");
-      const ds = [{type: "scatter", showLine: true, label: x.backdrop ? "Фон " + x.backdrop : "Этот фон", data: pts(mine), borderColor: acc, backgroundColor: acc + "1f", fill: "origin", borderWidth: 2, tension: .25, pointRadius: 2.5, pointBackgroundColor: acc, pointBorderWidth: 0, pointHoverRadius: 5}];
-      if (fs.bd === "all") ds.push({type: "scatter", showLine: true, label: "Другие фоны", data: pts(other), borderColor: mut, backgroundColor: mut, fill: false, borderWidth: 1.5, tension: .25, pointRadius: 2, pointBorderWidth: 0, pointHoverRadius: 4});
-      ds.push(ref("Цена лота", x.price, css("--up")), ref("Продаётся ~", x.median, css("--text-2")));
+      const txt = css("--chart-line") || css("--text"), up = css("--up"), mut = css("--muted");
+      const ref = (label, y, color) => ({type: "line", label, data: [{x: x0, y: ccyVal(y)}, {x: x1, y: ccyVal(y)}], borderColor: color, borderWidth: 1, borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0, fill: false});
+      const fade = c => { const {ctx, chartArea: a} = c.chart; if (!a) return "transparent";
+        const g = ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, "rgba(255,255,255,.16)"); g.addColorStop(1, "rgba(255,255,255,0)"); return g; };
+      const line = (data, color, w, extra) => ({type: "line", sales: true, data, borderColor: color, borderWidth: w, cubicInterpolationMode: "monotone",
+        pointRadius: 0, pointHoverRadius: 4, pointHitRadius: 10, pointBackgroundColor: color, ...extra});
+      const ds = [line(pts(mine), txt, 2, {fill: "start", backgroundColor: fade})];
+      if (fs.bd === "all") ds.push(line(pts(other), mut, 1.25, {fill: false, borderDash: [2, 3]}));
+      ds.push(ref("Цена лота", x.price, up), ref("Продаётся ~", x.median, mut));
+      ds.push({type: "scatter", data: [{x: x.ts, y: ccyVal(x.price)}], pointRadius: 4.5, pointHoverRadius: 4.5, pointBackgroundColor: css("--bg"), pointBorderColor: up, pointBorderWidth: 2, clip: false});
       const o = baseOpts();
       o.interaction = {mode: "nearest", intersect: true};
-      o.plugins.legend = {display: true, position: "bottom", labels: {color: css("--text-2"), boxWidth: 10, boxHeight: 10, font: {size: 11}}};
-      o.scales.x = {type: "linear", min: x0, max: x1, grid: {display: false}, ticks: {color: css("--muted"), maxTicksLimit: 6, font: {size: 11}, callback: v => new Date(v * 1000).toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit"})}};
-      o.plugins.tooltip.filter = c => c.dataset.type === "scatter";
+      o.layout = {padding: {top: 6, right: 8}};
+      o.scales.x = {type: "linear", min: x0, max: x1, grid: {display: false}, border: {display: false}, ticks: {color: mut, maxTicksLimit: 4, font: {size: 11}, callback: v => new Date(v * 1000).toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit"})}};
+      o.plugins.tooltip.filter = c => !!c.dataset.sales;
       o.plugins.tooltip.callbacks = {title: c => dt(c[0].raw.x), label: c => {
         const s = c.raw.s; return [`${tonTip(c)}${s.number ? " · #" + s.number : ""}`, [s.backdrop, s.symbol].filter(Boolean).join(" · ")].filter(Boolean); }};
-      mkChart("dr-lot", {type: "scatter", data: {datasets: ds}, options: withCcyAxis(o)});
+      const opts = withCcyAxis(o);
+      opts.scales.y.grid = {display: false};
+      opts.scales.y.ticks.maxTicksLimit = 4;
+      mkChart("dr-lot", {type: "scatter", data: {datasets: ds}, options: opts});
     }
     const p = sel.map(s => s.price).sort((a, b) => a - b);
     const med = p.length ? (p.length % 2 ? p[(p.length - 1) / 2] : (p[p.length / 2 - 1] + p[p.length / 2]) / 2) : null;
-    const last = sel.length ? sel.reduce((a, b) => (b.ts > a.ts ? b : a)) : null;
-    $("#lot-sum").innerHTML = p.length ? `${num(p.length, 0)} продаж · медиана ${money(med)} · мин ${money(p[0])} · макс ${money(p[p.length - 1])} · последняя ${money(last.price)} ${ago(last.ts)}` : "";
+    $("#lot-sum").innerHTML = p.length ? `${num(p.length, 0)} продаж · медиана ${money(med)} · от ${money(p[0])} до ${money(p[p.length - 1])}` : "";
+    const rows = [...sel].sort((a, b) => b.ts - a.ts), show = expanded ? rows.slice(0, 100) : rows.slice(0, 3);
     const T = $("#lot-st");
-    if (!sel.length) T.innerHTML = empty("Нет продаж");
-    else table(T, {state: {sort: "ts", dir: -1}, rows: sel.map(s => ({...s})), pageSize: 20, cols: [
-      {k: "ts", t: "Когда", h: s => dt(s.ts)}, {k: "backdrop", t: "Фон", h: s => bk && bdKey(s.backdrop) === bk ? `<b>${esc(s.backdrop)}</b>` : esc(s.backdrop || "")},
-      {k: "symbol", t: "Символ"}, {k: "number", t: "№"},
-      {k: "price", t: "Цена", r: 1, h: s => `<b>${money(s.price)}</b> <span class="${s.price >= x.price ? "up" : "down"}" style="font-size:12px">${pct((s.price / x.price - 1) * 100, 0)}</span>`}]});
+    T.innerHTML = rows.length ? show.map(s => `<div class="lotb-row"><span class="dim">${dt(s.ts)}${fs.bd === "all" && !isMine(s) && s.backdrop ? " · " + esc(s.backdrop) : ""}</span>`
+        + `<span>${money(s.price)} <small class="${s.price >= x.price ? "up" : "down"}">${pct((s.price / x.price - 1) * 100, 0)}</small></span></div>`).join("")
+        + (rows.length > 3 ? `<button class="lotb-toggle" id="lot-more">${expanded ? "Свернуть" : "Ещё " + num(rows.length - 3, 0) + " " + (rows.length - 3 === 1 ? "продажа" : rows.length - 3 < 5 ? "продажи" : "продаж")}</button>` : "")
+      : `<div class="lotb-row dim">Нет продаж за период</div>`;
+    const mb = $("#lot-more"); if (mb) mb.onclick = () => { expanded = !expanded; draw(); };
   };
   $$("#lot-bd button").forEach(b => b.onclick = () => { fs.bd = b.dataset.k; $$("#lot-bd button").forEach(y => y.classList.toggle("on", y === b)); draw(); });
   $$("#lot-days button").forEach(b => b.onclick = () => { fs.days = +b.dataset.k; $$("#lot-days button").forEach(y => y.classList.toggle("on", y === b)); draw(); });
