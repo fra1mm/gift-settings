@@ -441,6 +441,7 @@ async function pageLive(el) {
   el.innerHTML = `<div class="kpis" id="lv-kpi">${loading()}</div><div id="lv-f"></div><div id="lv-cards">${loading()}</div>
     ${more("lv-almost", "Почти выгодные", "ближе всех к цене реальных продаж")}
     ${more("lv-market", "Рынок", "коллекции, модели, фоны")}
+    ${more("lv-alloc", "Стратегии и бюджеты", "бюджеты стратегий, траты за сутки, итоги своих сделок")}
     ${more("lv-watch", "Наблюдение и упущенные", "список /watch, оповещения, лоты A/B, которые купили другие")}`;
   try {
     const d = await api("live");
@@ -468,7 +469,7 @@ async function pageLive(el) {
             <div class="sub2">${esc(x.model)}${x.backdrop ? " · " + esc(x.backdrop) : ""}${x.mono ? ' <span class="tag acc" title="цвет модели = цвет фона, цена по продажам той же модели на том же фоне">монохром</span>' : ""}</div>
             <div class="live-row"><span class="dim">Цена</span><b>${money(x.price)}</b></div>
             <div class="live-row opt"><span class="dim">Продаётся ~</span><span>${money(x.median)} <span class="dim">(${x.sales} пр.)</span></span></div>
-            <div class="live-row"><span class="dim">Прибыль</span><span class="up">${money(x.profit, {sign: true})}</span></div>
+            <div class="live-row"><span class="dim">Прибыль</span><span class="up">${money(x.profit, {sign: true})}${x.ptd != null ? ` <span class="dim" title="ожидаемая прибыль на TON·день">${pct(x.ptd * 100, 0)}/дн</span>` : ""}</span></div>
             ${x.liquidity != null ? `<div class="live-row opt"><span class="dim">Ликвидность</span><span title="продаж за сутки / неделю, медиана «выставлен → продан», лотов в продаже"><span class="tag ${x.liquidity >= 70 ? "up" : x.liquidity < 40 ? "down" : ""}">${num(x.liquidity, 0)}</span> <span class="dim">${num(x.liq?.sales_24h ?? 0, 0)}/сут${x.liq?.tts_median_h != null ? " · ~" + num(x.liq.tts_median_h, 1) + " ч" : ""}</span></span></div>` : ""}
             ${x.val && x.val.cls !== "?" ? `<div class="live-row"><span class="dim">Класс</span><span title="${esc(x.val.why || "")}"><span class="tag ${x.val.cls === "A" ? "up" : x.val.cls === "C" ? "down" : "acc"}">${esc(x.val.cls)}</span>${x.val.low != null ? ` <span class="dim">${num(x.val.low)}–${num(x.val.high)} · ${num(x.val.confidence, 0)}/100</span>` : ""}</span></div>` : ""}
             <div class="live-row dim"><span>${esc(x.market)}</span><span>${x.gone ? "уже продан" : ago(x.ts)}</span></div>
@@ -498,6 +499,14 @@ async function pageLive(el) {
         ]});
       },
       "lv-market": marketSection,
+      "lv-alloc": async body => {
+        const a = await api("allocator");
+        const names = {fast_flip: "Fast Flip", standard: "Обычная автопокупка", sniper: "Снайпер", offers: "Офферы"};
+        const keys = [...new Set([...Object.keys(a.budgets || {}), ...Object.keys(a.stats || {})])];
+        body.innerHTML = `<div class="tbl" style="max-height:none"><table><thead><tr><th>стратегия</th><th class="r">бюджет/сутки</th><th class="r">потрачено за сутки</th><th class="r">сделок</th><th class="r">вложено</th><th class="r">реализовано</th><th class="r">открыто</th></tr></thead><tbody>
+          ${keys.map(k => { const s = (a.stats || {})[k] || {}; return `<tr><td>${esc(names[k] || k)}</td><td class="r">${a.budgets?.[k] != null ? money(a.budgets[k]) : "—"}</td><td class="r">${money(a.spent_today?.[k] || 0)}</td><td class="r">${num(s.trades || 0, 0)}</td><td class="r">${money(s.invested || 0)}</td><td class="r ${pnlCls(s.realized)}">${money(s.realized || 0, {sign: true})}</td><td class="r">${num(s.open || 0, 0)}</td></tr>`; }).join("")}
+          </tbody></table></div><div class="sub2" style="padding:10px 14px">${a.enforce ? "Бюджеты соблюдаются." : "Бюджеты пока только показываются (ALLOC_ENFORCE=0)."} Лоты на «Лайве» и цели офферов ранжируются по ожидаемой прибыли на TON·день.</div>`;
+      },
       "lv-watch": async body => {
         const w = await api("watch");
         const W = w.watch || [], M = w.missed || [], AL = w.alerts || [];
@@ -696,6 +705,17 @@ async function openGift(collection, model) {
         ${kpi("Медиана продаж", s?.median != null ? money(s.median) : "—", s ? `${s.sales} продаж за 72 ч` : "")}
         ${kpi("Макс. покупка", s?.max_buy != null ? money(s.max_buy) : "—", s?.discount_req ? `скидка ${pct(s.discount_req, 0, false)}` : "")}
       </div>
+      ${g.intel ? (() => { const I = g.intel, ch = v => v == null ? "—" : `<span class="${pnlCls(v)}">${pct(v)}</span>`; return panel("Аналитика модели", `<div class="kv">
+        <div class="k">Медиана 7 дн</div><div class="v">${money(I.median_7d)}</div>
+        <div class="k">Оценка (диапазон)</div><div class="v">${I.value != null ? money(I.value) + ` <span class="dim">${num(I.range[0])}–${num(I.range[1])}</span>` : "—"}</div>
+        <div class="k">Уверенность</div><div class="v">${I.confidence != null ? num(I.confidence, 0) + "/100" : "—"}${I.spread_pct != null ? ` <span class="dim">разброс ${pct(I.spread_pct, 0, false)}</span>` : ""}</div>
+        <div class="k">Продаж 24 ч / 7 дн</div><div class="v">${num(I.sales_24h, 0)} / ${num(I.sales_7d, 0)}</div>
+        <div class="k">Ликвидность</div><div class="v">${I.liquidity != null ? num(I.liquidity, 0) + " · " + esc(I.liquidity_label || "") : "—"}</div>
+        <div class="k">Время до продажи</div><div class="v">${I.tts_median_h != null ? "~" + num(I.tts_median_h, 1) + " ч" + ` <span class="dim">(${num(I.tts_n, 0)} замеров)</span>` : "—"}</div>
+        <div class="k">Цена за 24 ч / 7 дн</div><div class="v">${ch(I.change_24h_pct)} / ${ch(I.change_7d_pct)}</div>
+        <div class="k">Лотов за 24 ч</div><div class="v">${num(I.listings_24h, 0)} <span class="dim">(было ${num(I.listings_prev_24h, 0)}${I.listings_change_pct != null ? ", " + pct(I.listings_change_pct) : ""})</span> · в продаже ~${num(I.active_lots ?? 0, 0)}</div>
+        <div class="k">Мои сделки</div><div class="v">${num(I.own.trades, 0)}${I.own.closed ? ` · итог ${money(I.own.pnl, {sign: true})}` : ""}</div>
+      </div>`, {hint: "только база бота"}); })() : ""}
       ${panel("История цены продаж", g.sales.length ? chartBox("dr-sales") : stateBox("need", "Нет продаж этой модели в базе", "таблица sales пустая"), {hint: "реальные продажи, TON"})}
       ${panel("Последние продажи", g.sales.length ? `<div id="dr-st"></div>` : empty("Нет продаж"), {flush: true})}
       ${panel("Сигналы бота", g.signals.length ? g.signals.map(x => `<div class="ev"><div class="t">${tm(x.ts)}</div><div class="i info">${ic("zap")}</div><div><div class="txt">${esc(x.title)}</div><div class="meta">оценка ${money(x.est_value)}</div></div><div class="p">${money(x.price)}<div class="up" style="font-size:12px">${pct(x.pct)}</div></div></div>`).join("") : empty("Сигналов не было"), {flush: true})}
