@@ -238,14 +238,15 @@ const charts = new Map();
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function destroyCharts() { charts.forEach((c, k) => { if (!k.startsWith("dr-")) { c.destroy(); charts.delete(k); } }); }
 function baseOpts() {
-  const grid = css("--line"), txt = css("--muted");
+  const grid = css("--chart-grid") || css("--line"), txt = css("--muted");
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;   // тема «Терминал» = моноширинный
   return {
     responsive: true, maintainAspectRatio: false, animation: false,
     interaction: {mode: "index", intersect: false},
     plugins: {legend: {display: false}, tooltip: {backgroundColor: css("--panel-2"), borderColor: css("--line-2"), borderWidth: 1, titleColor: css("--text"), bodyColor: css("--text-2"), padding: 10, cornerRadius: 6, displayColors: false, titleFont: {weight: "500"}}},
     scales: {
       x: {grid: {display: false}, border: {color: grid}, ticks: {color: txt, maxRotation: 0, autoSkipPadding: 12, font: {size: 11}}},
-      y: {grid: {color: grid}, border: {display: false}, ticks: {color: txt, font: {size: 11, family: "IBM Plex Mono"}}},
+      y: {grid: {color: grid}, border: {display: false}, ticks: {color: txt, font: {size: 11, family: css("--mono")}}},
     },
   };
 }
@@ -259,21 +260,30 @@ const chartBox = (id, cls = "") => `<div class="chart ${cls}"><canvas id="${id}"
 const tonTip = c => money((c.parsed.y ?? c.parsed.x) / (CCY === "USD" && rate() ? rate() : 1)).replace(/<[^>]+>/g, "");
 function barPnL(id, labels, values) {
   const o = baseOpts(); o.plugins.tooltip.callbacks = {label: c => tonTip(c)};
-  mkChart(id, {type: "bar", data: {labels, datasets: [{data: values.map(v => ccyVal(v)), backgroundColor: values.map(v => v >= 0 ? css("--up") : css("--down")), borderRadius: 3, maxBarThickness: 28}]}, options: withCcyAxis(o)});
+  mkChart(id, {type: "bar", data: {labels, datasets: [{data: values.map(v => ccyVal(v)), backgroundColor: values.map(v => v >= 0 ? css("--up") : css("--down")), borderRadius: css("--chart-line") ? 0 : 3, maxBarThickness: 28}]}, options: withCcyAxis(o)});
 }
 function lineChart(id, labels, values, {color = "--accent", fill = true} = {}) {
   const o = baseOpts(); o.plugins.tooltip.callbacks = {label: c => tonTip(c)};
+  const line = css("--chart-line");
+  if (line) {   // тема «Терминал»: тонкая светлая линия без заливки, точка-акцент только на последнем значении
+    const last = values.length - 1, acc = css("--accent");
+    o.scales.x.border = {color: css("--line-2")};
+    mkChart(id, {type: "line", data: {labels, datasets: [{data: values.map(v => ccyVal(v)), borderColor: line, fill: false, borderWidth: 1.5,
+      pointRadius: values.map((_, i) => i === last ? 3.5 : 0), pointBackgroundColor: acc, pointBorderWidth: 0,
+      pointHoverRadius: 4, pointHoverBackgroundColor: acc, tension: .3}]}, options: withCcyAxis(o)});
+    return;
+  }
   const c = css(color);
   mkChart(id, {type: "line", data: {labels, datasets: [{data: values.map(v => ccyVal(v)), borderColor: c, backgroundColor: c + "1f", fill, borderWidth: 1.8, pointRadius: values.length < 30 ? 3 : 0, pointHoverRadius: 4, tension: .2, stepped: false}]}, options: withCcyAxis(o)});
 }
 function hbar(id, labels, values, {money: isMoney = true, color} = {}) {
   const o = baseOpts(); o.indexAxis = "y"; o.scales.y.ticks.font = {size: 11}; o.scales.x.grid = {color: css("--line")};
   o.plugins.tooltip.callbacks = {label: c => isMoney ? tonTip({parsed: {y: c.raw}}) : String(c.raw)};
-  mkChart(id, {type: "bar", data: {labels, datasets: [{data: values.map(v => isMoney ? ccyVal(v) : v), backgroundColor: values.map(v => color ? css(color) : v >= 0 ? css("--up") : css("--down")), borderRadius: 3, maxBarThickness: 18}]}, options: o});
+  mkChart(id, {type: "bar", data: {labels, datasets: [{data: values.map(v => isMoney ? ccyVal(v) : v), backgroundColor: values.map(v => color ? css(color) : v >= 0 ? css("--up") : css("--down")), borderRadius: css("--chart-line") ? 0 : 3, maxBarThickness: 18}]}, options: o});
 }
 function histo(id, labels, counts, color = "--accent", unit = "") {
   const o = baseOpts(); o.scales.y.ticks.precision = 0; o.plugins.tooltip.callbacks = {label: c => `${c.raw}${unit}`};
-  mkChart(id, {type: "bar", data: {labels, datasets: [{data: counts, backgroundColor: css(color), borderRadius: 3, maxBarThickness: 36}]}, options: o});
+  mkChart(id, {type: "bar", data: {labels, datasets: [{data: counts, backgroundColor: css(color), borderRadius: css("--chart-line") ? 0 : 3, maxBarThickness: 36}]}, options: o});
 }
 const ccyVal = v => v == null ? null : (CCY === "USD" && rate() ? v * rate() : v);
 /* знаков после запятой столько, сколько нужно шагу оси: иначе на узком диапазоне подписи повторяются ($0,29 $0,29) */
@@ -936,7 +946,7 @@ async function pageAnalytics(el) {
     for (const [id, f] of [["an-1", dayK], ["an-2", weekK], ["an-3", monK]]) { const g = group(f); barPnL(id, [...g.keys()], [...g.values()]); }
     let w = 0; const wr = C.map((t, i) => { if (t.net_profit > 0) w++; return w / (i + 1) * 100; });
     const o = baseOpts(); o.scales.y.min = 0; o.scales.y.max = 100; o.scales.y.ticks.callback = v => v + "%"; o.plugins.tooltip.callbacks = {label: c => nf(0).format(c.raw) + "%"};
-    mkChart("an-4", {type: "line", data: {labels: C.map(t => dayK(new Date(t.sell_ts * 1000))), datasets: [{data: wr, borderColor: css("--accent"), borderWidth: 1.8, pointRadius: 3, tension: .2}]}, options: o});
+    mkChart("an-4", {type: "line", data: {labels: C.map(t => dayK(new Date(t.sell_ts * 1000))), datasets: [{data: wr, borderColor: css("--chart-line") || css("--accent"), borderWidth: css("--chart-line") ? 1.5 : 1.8, pointRadius: css("--chart-line") ? 0 : 3, tension: css("--chart-line") ? .3 : .2}]}, options: o});
     const by = k => { const m = new Map(); for (const t of C) m.set(t[k] || "?", (m.get(t[k] || "?") || 0) + t.net_profit); return [...m].sort((a, b) => b[1] - a[1]).slice(0, 15); };
     const bc = by("collection"); hbar("an-5", bc.map(x => x[0]), bc.map(x => x[1]));
     const bm = by("model"); hbar("an-6", bm.map(x => x[0]), bm.map(x => x[1]));
@@ -1107,7 +1117,7 @@ function setupRefresh() {
 
 (async function boot() {
   const th = store.get("theme", "dark"); document.documentElement.dataset.theme = th;
-  Chart.defaults.font.family = "'IBM Plex Sans', system-ui, sans-serif";
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
   nav();
   $("#refresh").innerHTML = ic("refresh");
   $("#refresh").onclick = async () => { resetData(); await sideStatus(); await render(); toast("Данные обновлены"); };
