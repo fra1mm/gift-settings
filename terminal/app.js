@@ -823,11 +823,12 @@ async function openLot(x) {
       charts.get("dr-lot")?.destroy(); charts.delete("dr-lot");
     } else {
       if (!$("#dr-lot")) box.innerHTML = chartBox("dr-lot");
-      const pts = a => a.map(s => ({x: s.ts, y: ccyVal(s.price), s}));
+      const pts = a => [...a].sort((p, q) => p.ts - q.ts).map(s => ({x: s.ts, y: ccyVal(s.price), s}));
       const xs = sel.map(s => s.ts), x0 = Math.min(...xs, x.ts), x1 = Math.max(...xs, x.ts);
       const ref = (label, y, color) => ({type: "line", label, data: [{x: x0, y: ccyVal(y)}, {x: x1, y: ccyVal(y)}], borderColor: color, borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 0, fill: false});
-      const ds = [{type: "scatter", label: x.backdrop ? "Фон " + x.backdrop : "Этот фон", data: pts(mine), backgroundColor: css("--accent"), borderColor: css("--panel"), borderWidth: 1, pointRadius: 4.5, pointHoverRadius: 6}];
-      if (fs.bd === "all") ds.push({type: "scatter", label: "Другие фоны", data: pts(other), backgroundColor: css("--muted"), borderColor: css("--panel"), borderWidth: 1, pointRadius: 3, pointHoverRadius: 5});
+      const acc = css("--accent"), mut = css("--muted");
+      const ds = [{type: "scatter", showLine: true, label: x.backdrop ? "Фон " + x.backdrop : "Этот фон", data: pts(mine), borderColor: acc, backgroundColor: acc + "1f", fill: "origin", borderWidth: 2, tension: .25, pointRadius: 2.5, pointBackgroundColor: acc, pointBorderWidth: 0, pointHoverRadius: 5}];
+      if (fs.bd === "all") ds.push({type: "scatter", showLine: true, label: "Другие фоны", data: pts(other), borderColor: mut, backgroundColor: mut, fill: false, borderWidth: 1.5, tension: .25, pointRadius: 2, pointBorderWidth: 0, pointHoverRadius: 4});
       ds.push(ref("Цена лота", x.price, css("--up")), ref("Продаётся ~", x.median, css("--text-2")));
       const o = baseOpts();
       o.interaction = {mode: "nearest", intersect: true};
