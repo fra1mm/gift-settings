@@ -468,6 +468,8 @@ async function pageLive(el) {
             <div class="live-row"><span class="dim">Цена</span><b>${money(x.price)}</b></div>
             <div class="live-row opt"><span class="dim">Продаётся ~</span><span>${money(x.median)} <span class="dim">(${x.sales} пр.)</span></span></div>
             <div class="live-row"><span class="dim">Прибыль</span><span class="up">${money(x.profit, {sign: true})}</span></div>
+            ${x.liquidity != null ? `<div class="live-row opt"><span class="dim">Ликвидность</span><span title="продаж за сутки / неделю, медиана «выставлен → продан», лотов в продаже"><span class="tag ${x.liquidity >= 70 ? "up" : x.liquidity < 40 ? "down" : ""}">${num(x.liquidity, 0)}</span> <span class="dim">${num(x.liq?.sales_24h ?? 0, 0)}/сут${x.liq?.tts_median_h != null ? " · ~" + num(x.liq.tts_median_h, 1) + " ч" : ""}</span></span></div>` : ""}
+            ${x.val && x.val.cls !== "?" ? `<div class="live-row"><span class="dim">Класс</span><span title="${esc(x.val.why || "")}"><span class="tag ${x.val.cls === "A" ? "up" : x.val.cls === "C" ? "down" : "acc"}">${esc(x.val.cls)}</span>${x.val.low != null ? ` <span class="dim">${num(x.val.low)}–${num(x.val.high)} · ${num(x.val.confidence, 0)}/100</span>` : ""}</span></div>` : ""}
             <div class="live-row dim"><span>${esc(x.market)}</span><span>${x.gone ? "уже продан" : ago(x.ts)}</span></div>
             <div class="live-act">${x.buy_link ? `<a class="btn primary" target="_blank" rel="noopener" href="${esc(x.buy_link)}">${ic("cart")}Открыть</a>` : ""}${x.slug ? `<a class="btn opt-btn" target="_blank" rel="noopener" href="${esc(nftLink(x.slug))}">${ic("gift")}Подарок</a>` : ""}</div>
           </div></div>`;
@@ -708,11 +710,11 @@ async function pagePortfolio(el) {
   try {
     const d = await api("trades");
     const T = d.trades.filter(t => t.mode === "real");
-    const open = T.filter(t => !t.sell_ts);
+    const open = T.filter(t => !t.sell_ts && t.in_inventory !== false);
     const invested = sum(open.map(t => t.cost + t.buy_fee));
     const valued = open.filter(t => t.est_value);
     const noEst = open.length - valued.length;
-    const value = sum(valued.map(t => t.est_value * (1 - t.fee_sell_pct / 100)));
+    const value = sum(valued.map(t => t.est_net != null ? t.est_net : t.est_value * (1 - t.fee_sell_pct / 100)));
     const unreal = sum(valued.map(t => t.unrealized));
     const investedValued = sum(valued.map(t => t.cost + t.buy_fee));
     el.innerHTML = `<div class="kpis">
@@ -845,7 +847,7 @@ function exportCSV(rows) {
 
 /* бывшая страница «Аналитика»: остальные показатели и графики за выбранный период */
 function analyticsMore(el, T, C, since) {
-  const open = T.filter(t => !t.sell_ts);
+  const open = T.filter(t => !t.sell_ts && t.in_inventory !== false);
   const wins = C.filter(t => t.net_profit > 0), losses = C.filter(t => t.net_profit < 0);
   const bought = T.filter(t => t.buy_ts >= since), disc = bought.filter(t => t.discount != null);
   const unreal = sum(open.map(t => t.unrealized));
