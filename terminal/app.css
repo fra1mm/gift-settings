@@ -311,3 +311,7 @@ a.deal:hover{background:var(--hover);text-decoration:none}
 details.more .more-b{padding-top:4px}
 details.more .more-b>.grid,details.more .more-b>.kpis{margin-bottom:12px}
 @media (max-width:860px){.statusbar{padding:0 16px}}
+/* v50: карточка лота открывает статистику */
+.live-card.click{cursor:pointer}
+.live-card.click:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#drawer .live-act{display:flex;gap:8px;flex-wrap:wrap}

@@ -464,7 +464,7 @@ async function pageLive(el) {
       $("#lv-cards").innerHTML = rows.length ? `<div class="live-grid">${shown.map(x => {
         const src = x.photo || img(x.slug);
         const title = x.collection + (x.number ? " #" + x.number : "");
-        return `<div class="live-card ${x.gone ? "gone" : ""}" style="--bd:${bdColor(x.backdrop)}">
+        return `<div class="live-card click ${x.gone ? "gone" : ""}" data-i="${shown.indexOf(x)}" tabindex="0" role="button" title="Вся статистика и график продаж" style="--bd:${bdColor(x.backdrop)}">
           <div class="live-img">${src ? `<img loading="lazy" src="${esc(src)}" alt="" onerror="this.remove()">` : ""}<span class="tag ${x.pct >= 12 ? "up" : "acc"} live-pct">${pct(x.pct, 0)}</span></div>
           <div class="live-b">
             <div class="strong">${esc(title)}</div>
@@ -480,6 +480,11 @@ async function pageLive(el) {
       }).join("")}</div>${rows.length > shown.length ? `<div class="more-row"><button class="btn" id="lv-more">Показать ещё (${rows.length - shown.length})</button></div>` : ""}`
         : panel("Лоты", empty("Сейчас выгодных лотов нет", d.note || "Лот должен быть дешевле медианы реальных продаж той же модели с тем же фоном"), {flush: true});
       const btn = $("#lv-more"); if (btn) btn.onclick = () => { fs.limit = (fs.limit || 20) + 20; draw(); };
+      $$("#lv-cards .live-card[data-i]").forEach(c => {   // клик по карточке (кроме кнопок) - вся статистика лота
+        const go = () => openLot(shown[+c.dataset.i]);
+        c.onclick = e => { if (!e.target.closest("a,button")) go(); };
+        c.onkeydown = e => { if ((e.key === "Enter" || e.key === " ") && e.target === c) { e.preventDefault(); go(); } };
+      });
     };
     $("#lv-q").addEventListener("input", e => { fs.q = e.target.value; fs.limit = 20; draw(); });
     $("#lv-min").addEventListener("input", e => { fs.minPct = e.target.value; fs.limit = 20; draw(); });
@@ -746,6 +751,107 @@ async function openGift(collection, model) {
         {k: "price", t: "Цена", r: 1, h: x => `<b>${money(x.price)}</b>`}]});
     }
   } catch (e) { if (seq === DRAWER_SEQ && $("#drawer .drawer-b")) $("#drawer .drawer-b").innerHTML = stateBox("error", "Не удалось загрузить подарок", esc(e.message)); }
+}
+/* v50: карточка лота из «Интересных подарков» - вся статистика и график последних продаж (этот фон / вся модель) */
+const bdKey = s => (s || "").replace(/\s*\([\d.,]+%\)\s*$/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+async function openLot(x) {
+  if (!x) return;
+  const seq = ++DRAWER_SEQ;
+  const title = x.collection + (x.number ? " #" + x.number : "");
+  const sub = `${esc(x.model)}${x.backdrop ? " · " + esc(x.backdrop) : ""}${x.symbol ? " · " + esc(x.symbol) : ""} · ${esc(x.market || "")}`;
+  openDrawer(dHead(x.slug, title, sub) + `<div class="drawer-b">${loading()}</div>`);
+  let g;
+  try { g = await api(`gift?collection=${encodeURIComponent(x.collection)}&model=${encodeURIComponent(x.model || "")}`); }
+  catch (e) { if (seq === DRAWER_SEQ && $("#drawer .drawer-b")) $("#drawer .drawer-b").innerHTML = stateBox("error", "Не удалось загрузить продажи", esc(e.message)); return; }
+  if (seq !== DRAWER_SEQ) return;
+  const fs = st("lot-drawer", {bd: "bd", days: 30});
+  const bk = bdKey(x.backdrop);
+  const S = (g.sales || []).filter(s => s.price);
+  const v = x.val || {}, L = x.liq || {}, I = g.intel;
+  const ch = n => n == null ? "—" : `<span class="${pnlCls(n)}">${pct(n)}</span>`;
+  const row = (k, val, t = "") => `<div class="k"${t ? ` title="${esc(t)}"` : ""}>${k}</div><div class="v">${val}</div>`;
+  const link = nftLink(x.slug);
+  openDrawer(dHead(x.slug, title, sub) + `<div class="drawer-b">
+    <div class="kpis">
+      ${kpi("Цена лота", money(x.price), x.gone ? "уже продан" : "в ленте " + ago(x.ts))}
+      ${kpi("Продаётся ~", money(x.median), `${x.sales} продаж за 7 дн, этот фон`)}
+      ${kpi("Прибыль", money(x.profit, {sign: true}), pct(x.pct) + " после комиссий", {cls: pnlCls(x.profit)})}
+    </div>
+    <div class="live-act">${x.buy_link ? `<a class="btn primary" target="_blank" rel="noopener" href="${esc(x.buy_link)}">${ic("cart")}Открыть лот</a>` : ""}${link ? `<a class="btn" target="_blank" rel="noopener" href="${esc(link)}">${ic("gift")}Подарок в Telegram</a>` : ""}<button class="btn" id="lot-model">${ic("market")}Вся модель</button></div>
+    ${panel("Продажи", `<div class="filters" style="margin:0 0 10px">
+        <div class="seg" id="lot-bd">${[["bd", "Этот фон"], ["all", "Вся модель"]].map(([k, t]) => `<button data-k="${k}" class="${fs.bd === k ? "on" : ""}">${t}</button>`).join("")}</div>
+        <div class="seg" id="lot-days">${[[7, "7 дн"], [30, "30 дн"], [0, "Всё"]].map(([k, t]) => `<button data-k="${k}" class="${fs.days === k ? "on" : ""}">${t}</button>`).join("")}</div></div>
+      <div id="lot-chart"></div><div class="sub2" id="lot-sum" style="margin-top:8px"></div>`, {hint: "реальные продажи модели из базы бота (последние 300)"})}
+    ${panel("Последние продажи", `<div id="lot-st"></div>`, {flush: true})}
+    ${panel("Этот лот", `<div class="kv">
+      ${row("Цена", `<b>${money(x.price)}</b>`)}
+      ${row("Продаётся ~ (медиана, этот фон)", `${money(x.median)} <span class="dim">${x.sales} пр.</span>`, "медиана продаж той же модели на том же фоне за 7 дней (и за сутки, если ниже)")}
+      ${row("Выставим за", money(x.resale), "чуть ниже медианы, чтобы ушло быстро")}
+      ${row("Прибыль", `<span class="${pnlCls(x.profit)}">${money(x.profit, {sign: true})} · ${pct(x.pct)}</span>`)}
+      ${x.ptd != null ? row("Прибыль на TON·день", pct(x.ptd * 100, 1), "ожидаемая прибыль с учётом времени до продажи") : ""}
+      ${row("Скидка к медиане", pct(x.discount, 1, false))}
+      ${row("Разброс цен продаж", pct(x.spread, 1, false), "межквартильный размах / медиана")}
+      ${v.cls && v.cls !== "?" ? row("Класс", `<span class="tag ${v.cls === "A" ? "up" : v.cls === "C" ? "down" : "acc"}">${esc(v.cls)}</span>${v.why ? ` <span class="dim">${esc(v.why)}</span>` : ""}`) : ""}
+      ${v.value != null ? row("Оценка (диапазон)", `${money(v.value)} <span class="dim">${num(v.low)}–${num(v.high)}</span>`) : ""}
+      ${v.confidence != null ? row("Уверенность оценки", `${num(v.confidence, 0)}/100${v.n != null ? ` <span class="dim">по ${num(v.n, 0)} продажам</span>` : ""}`) : ""}
+      ${x.liquidity != null ? row("Ликвидность", `${num(x.liquidity, 0)}${L.label ? " · " + esc(L.label) : ""}`) : ""}
+      ${row("Продаж модели 24 ч / 7 дн", `${num(L.sales_24h ?? I?.sales_24h ?? 0, 0)} / ${num(L.sales_7d ?? I?.sales_7d ?? 0, 0)}`)}
+      ${L.tts_median_h != null ? row("Время до продажи", "~" + num(L.tts_median_h, 1) + " ч", "медиана «выставлен → продан»") : ""}
+      ${L.active != null ? row("Лотов модели в продаже", num(L.active, 0)) : ""}
+      ${x.mono ? row("Монохром", "да · цена по тому же фону") : ""}
+      ${row("Площадка", esc(x.market || "—"))}
+      ${row("Замечен в ленте", `${dt(x.ts)} <span class="dim">${ago(x.ts)}</span>`)}
+      ${row("Статус", x.gone ? '<span class="tag down">уже продан</span>' : '<span class="tag up">в продаже</span>')}
+    </div>`)}
+    ${I ? panel("Модель целиком", `<div class="kv">
+      ${row("Медиана 7 дн (все фоны)", money(I.median_7d))}
+      ${row("Цена за 24 ч / 7 дн", `${ch(I.change_24h_pct)} / ${ch(I.change_7d_pct)}`)}
+      ${row("Лотов за 24 ч", `${num(I.listings_24h, 0)} <span class="dim">(было ${num(I.listings_prev_24h, 0)})</span>`)}
+      ${row("Мои сделки", `${num(I.own.trades, 0)}${I.own.closed ? ` · итог ${money(I.own.pnl, {sign: true})}` : ""}`)}
+    </div>`, {hint: "только база бота"}) : ""}
+  </div>`);
+  $("#lot-model").onclick = () => openGift(x.collection, x.model);
+  const draw = () => {
+    const t0 = Date.now() / 1000;
+    const inPer = s => !fs.days || s.ts >= t0 - fs.days * 86400;
+    const mine = S.filter(s => inPer(s) && bk && bdKey(s.backdrop) === bk);
+    const other = S.filter(s => inPer(s) && !(bk && bdKey(s.backdrop) === bk));
+    const sel = fs.bd === "bd" ? mine : [...mine, ...other];
+    const box = $("#lot-chart");
+    if (!sel.length) {
+      box.innerHTML = stateBox("need", fs.bd === "bd" ? "Нет продаж на этом фоне за период" : "Нет продаж модели за период", "Попробуйте «Вся модель» или период «Всё»");
+      charts.get("dr-lot")?.destroy(); charts.delete("dr-lot");
+    } else {
+      if (!$("#dr-lot")) box.innerHTML = chartBox("dr-lot");
+      const pts = a => a.map(s => ({x: s.ts, y: ccyVal(s.price), s}));
+      const xs = sel.map(s => s.ts), x0 = Math.min(...xs, x.ts), x1 = Math.max(...xs, x.ts);
+      const ref = (label, y, color) => ({type: "line", label, data: [{x: x0, y: ccyVal(y)}, {x: x1, y: ccyVal(y)}], borderColor: color, borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 0, fill: false});
+      const ds = [{type: "scatter", label: x.backdrop ? "Фон " + x.backdrop : "Этот фон", data: pts(mine), backgroundColor: css("--accent"), borderColor: css("--panel"), borderWidth: 1, pointRadius: 4.5, pointHoverRadius: 6}];
+      if (fs.bd === "all") ds.push({type: "scatter", label: "Другие фоны", data: pts(other), backgroundColor: css("--muted"), borderColor: css("--panel"), borderWidth: 1, pointRadius: 3, pointHoverRadius: 5});
+      ds.push(ref("Цена лота", x.price, css("--up")), ref("Продаётся ~", x.median, css("--text-2")));
+      const o = baseOpts();
+      o.interaction = {mode: "nearest", intersect: true};
+      o.plugins.legend = {display: true, position: "bottom", labels: {color: css("--text-2"), boxWidth: 10, boxHeight: 10, font: {size: 11}}};
+      o.scales.x = {type: "linear", min: x0, max: x1, grid: {display: false}, ticks: {color: css("--muted"), maxTicksLimit: 6, font: {size: 11}, callback: v => new Date(v * 1000).toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit"})}};
+      o.plugins.tooltip.filter = c => c.dataset.type === "scatter";
+      o.plugins.tooltip.callbacks = {title: c => dt(c[0].raw.x), label: c => {
+        const s = c.raw.s; return [`${tonTip(c)}${s.number ? " · #" + s.number : ""}`, [s.backdrop, s.symbol].filter(Boolean).join(" · ")].filter(Boolean); }};
+      mkChart("dr-lot", {type: "scatter", data: {datasets: ds}, options: withCcyAxis(o)});
+    }
+    const p = sel.map(s => s.price).sort((a, b) => a - b);
+    const med = p.length ? (p.length % 2 ? p[(p.length - 1) / 2] : (p[p.length / 2 - 1] + p[p.length / 2]) / 2) : null;
+    const last = sel.length ? sel.reduce((a, b) => (b.ts > a.ts ? b : a)) : null;
+    $("#lot-sum").innerHTML = p.length ? `${num(p.length, 0)} продаж · медиана ${money(med)} · мин ${money(p[0])} · макс ${money(p[p.length - 1])} · последняя ${money(last.price)} ${ago(last.ts)}` : "";
+    const T = $("#lot-st");
+    if (!sel.length) T.innerHTML = empty("Нет продаж");
+    else table(T, {state: {sort: "ts", dir: -1}, rows: sel.map(s => ({...s})), pageSize: 20, cols: [
+      {k: "ts", t: "Когда", h: s => dt(s.ts)}, {k: "backdrop", t: "Фон", h: s => bk && bdKey(s.backdrop) === bk ? `<b>${esc(s.backdrop)}</b>` : esc(s.backdrop || "")},
+      {k: "symbol", t: "Символ"}, {k: "number", t: "№"},
+      {k: "price", t: "Цена", r: 1, h: s => `<b>${money(s.price)}</b> <span class="${s.price >= x.price ? "up" : "down"}" style="font-size:12px">${pct((s.price / x.price - 1) * 100, 0)}</span>`}]});
+  };
+  $$("#lot-bd button").forEach(b => b.onclick = () => { fs.bd = b.dataset.k; $$("#lot-bd button").forEach(y => y.classList.toggle("on", y === b)); draw(); });
+  $$("#lot-days button").forEach(b => b.onclick = () => { fs.days = +b.dataset.k; $$("#lot-days button").forEach(y => y.classList.toggle("on", y === b)); draw(); });
+  draw();
 }
 function openCollection(name, M) {
   DRAWER_SEQ++;
