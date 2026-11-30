@@ -471,6 +471,39 @@ function renderFeed(el, events) {
     }).join("") : empty("Событий нет"));
   $$("#feed-seg button", el).forEach(b => b.onclick = () => { store.set("feed-filter2", b.dataset.k); renderFeed(el, events); });
 }
+/* v60: MRKT Arbitrage Radar - кандидаты «купить на MRKT -> продать на Portals» по потоку see.tg */
+const COST_NAME = {portals_sell_fee: "комиссия Portals", mrkt_buy_fee: "комиссия MRKT", transfer_ton: "перевод"};
+const durS = s => s == null ? "—" : s < 3600 ? Math.max(1, Math.round(s / 60)) + " мин" : s < 86400 ? (s / 3600).toFixed(1) + " ч" : (s / 86400).toFixed(1) + " дн";
+function radarRow(e) {
+  const age = e.listing_age_s != null ? durS(e.listing_age_s) : "≥ " + durS(e.seen_age_s);
+  const tag = e.status === "SIGNAL" ? '<span class="tag up">сигнал</span>' : e.status === "CANDIDATE" ? '<span class="tag warn">кандидат</span>' : '<span class="tag">ниже 15%</span>';
+  const conf = {high: "высокая", medium: "средняя", low: "низкая"}[e.confidence] || e.confidence;
+  return `<div class="live-row"><span>${esc(e.collection + (e.num ? " #" + e.num : "") + " · " + e.model + (e.backdrop ? " · " + e.backdrop : ""))} ${tag}${e.state === "UNKNOWN" ? ' <span class="tag down" title="после обрыва потока лот мог быть продан или переоценён">не подтверждён</span>' : ""}</span>
+    <span>${money(e.buy)} → ~${money(e.sell_est)} <span class="${e.net_ton >= 0 ? "up" : "down"}">${money(e.net_ton, {sign: true})} · ${pct(e.net_pct, 1)}</span></span></div>
+    <div class="sub2" style="margin:-4px 0 8px">оценка продажи: p25 ${money(e.p25)}, медиана ${money(e.median)}${e.portals_floor ? ", дно Portals " + money(e.portals_floor) : ", дно Portals неизвестно"} (${esc(e.scope)}) · продаж 7д/24ч ${e.sales_7d}/${e.sales_24h} · уверенность ${esc(conf)} · листинг ${age}
+    ${e.reasons?.length ? `<br><span class="dim">${esc(e.reasons.join("; "))}</span>` : ""}</div>`;
+}
+function radarHtml(r) {
+  if (!r) return `<div class="panel" style="padding:12px 14px"><div class="sub2">Радар не подключён</div></div>`;
+  if (r.error) return `<div class="panel" style="padding:12px 14px"><div class="sub2">Радар: ${esc(r.error)}</div></div>`;
+  const h = r.health || {}, st = h.states || {}, I = r.items || [], B = r.below || [], U = r.costs_unconfirmed || [];
+  const cost = k => { const c = (r.costs || {})[k] || {}; return `${COST_NAME[k]} ${k === "transfer_ton" ? money(c.value) : pct((c.value || 0) * 100, 0, false)}${c.confirmed ? "" : " (не подтверждено)"}`; };
+  return `<div class="panel" style="padding:12px 14px">
+    <div class="live-row"><span><span class="dot ${h.ok ? "ok" : "bad"}"></span> Поток MRKT (see.tg): ${h.ok ? "идёт" : "данные неполные"}${h.alive_age_s != null ? ` · отклик ${durS(h.alive_age_s)} назад` : ""}</span>
+      <span class="dim">без обрывов за 24 ч ${pct(h.uptime_24h_pct ?? 0, 1, false)} · обрывов ${h.gaps_24h ?? 0} · сбор с ${h.collecting_since ? dt(h.collecting_since) : "—"}</span></div>
+    <div class="sub2">Охват рынка MRKT: ${h.coverage_pct == null ? "ещё считается" : pct(h.coverage_pct, 0, false)} событий по лотам, которые мы видели выставленными (растёт по мере сбора) ·
+      лотов: в продаже ${num(st.ACTIVE || 0, 0)}, не подтверждены после обрыва ${num(st.UNKNOWN || 0, 0)}, продано ${num(st.SOLD || 0, 0)}, снято ${num(st.DELISTED || 0, 0)} ·
+      сопоставлено с Portals ${num(r.matched || 0, 0)}</div>
+    ${(r.blockers || []).map(b => `<div class="sub2 down">⚠ ${esc(b)} - сигналов нет</div>`).join("")}
+    <div class="sub2">Расходы: ${["mrkt_buy_fee", "portals_sell_fee", "transfer_ton"].map(cost).join(" · ")}.
+      ${U.length ? "<b>Не все расходы подтверждены - показываем только кандидатов, прибыль не подтверждена.</b>" : ""}
+      Цена продажи - оценка по прошлым продажам Portals (p25, не выше дна текущих лотов), не гарантия. Покупка на MRKT, вывод и перевод - вручную, бот на MRKT не покупает.</div>
+    <div class="bt-h">Перспективные: чистыми от 15% (${num(I.length, 0)})</div>
+    ${I.length ? I.map(radarRow).join("") : `<div class="sub2">Сейчас нет</div>`}
+    <div class="bt-h">Ниже порога 15%, но в плюс (${num(B.length, 0)})</div>
+    ${B.length ? B.slice(0, 30).map(radarRow).join("") : `<div class="sub2">Сейчас нет</div>`}
+  </div>`;
+}
 /* ---------- Лайв: выгодные лоты; «почти выгодные» и срез рынка - в «Подробнее» ---------- */
 async function pageLive(el) {
   const fs = st("live", {q: "", minPct: "", hideGone: true, limit: 20});
@@ -478,7 +511,7 @@ async function pageLive(el) {
     ${more("lv-almost", "Почти выгодные", "ближе всех к цене реальных продаж")}
     ${more("lv-market", "Рынок", "коллекции, модели, фоны")}
     ${more("lv-shadow", "Shadow Mode", "решения «купил бы» без заявок и сверка с рынком")}
-    ${more("lv-cross", "Арбитраж Portals ↔ MRKT", "только сигналы, по уже собранным данным")}
+    ${more("lv-cross", "Арбитраж Portals ↔ MRKT", "радар по живому потоку MRKT, только сигналы")}
     ${more("lv-alloc", "Стратегии и бюджеты", "бюджеты стратегий, траты за сутки, итоги своих сделок")}
     ${more("lv-watch", "Наблюдение и упущенные", "список /watch, оповещения, лоты A/B, которые купили другие")}`;
   try {
@@ -552,9 +585,7 @@ async function pageLive(el) {
       },
       "lv-cross": async body => {
         const c = await api("cross");
-        const S = c.signals || [];
-        body.innerHTML = `<div class="panel" style="padding:12px 14px"><div class="sub2">Лотов MRKT за 2 ч: ${num(c.mrkt_lots || 0, 0)} (MRKT опрашивается раз в 30 мин). Бот ничего не покупает - покупку, вывод и перевод делаешь сам.</div>
-          ${S.length ? S.map(x => `<div class="live-row"><span>${esc(x.lot.collection + (x.lot.number ? " #" + x.lot.number : "") + " · " + x.lot.model)} <span class="tag acc">${x.dir === "mrkt->portals" ? "MRKT → Portals" : "Portals → MRKT"}</span>${x.suspicious ? ' <span class="tag down" title="слишком дёшево против рынка: другой фон или ошибка в данных">подозрительно</span>' : ""}</span><span>${money(x.buy)} → ${money(x.sell)} <span class="up">${money(x.profit, {sign: true})} · ${pct(x.pct, 0)}</span></span></div><div class="sub2" style="margin:-4px 0 8px">${esc(x.basis)}</div>`).join("") : `<div class="sub2">Сейчас выгодных расхождений нет</div>`}</div>`;
+        body.innerHTML = radarHtml(c.radar);
       },
       "lv-alloc": async body => {
         const a = await api("allocator");
