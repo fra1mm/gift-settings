@@ -212,10 +212,10 @@ function gatePanel(n, title = "Графики") {
     `<div class="gate-bar"><span style="width:${Math.min(100, n / MIN_CLOSED * 100)}%"></span></div>`, {flush: true});
 }
 const banner = (kind, html) => `<div class="banner ${kind}">${ic(kind === "bad" ? "alert" : kind === "warn" ? "alert" : "help")}<div>${html}</div></div>`;
-function giftCell(slug, title, sub) {
+function giftCell(slug, title, sub, backdrop) {
   const src = img(slug);
   const th = src ? `<img class="thumb" loading="lazy" src="${esc(src)}" alt="" onerror="this.outerHTML='<span class=&quot;thumb&quot;>${ic("gift").replace(/"/g, "&quot;")}</span>'">` : `<span class="thumb">${ic("gift")}</span>`;
-  return `<div class="gift-cell">${th}<div><div class="strong" style="color:var(--text)">${esc(title)}</div>${sub ? `<div class="sub2">${esc(sub)}</div>` : ""}</div></div>`;
+  return `<div class="gift-cell" style="--bd:${bdColor(backdrop || sub)}">${th}<div><div class="strong" style="color:var(--text)">${esc(title)}</div>${sub ? `<div class="sub2">${esc(sub)}</div>` : ""}</div></div>`;
 }
 
 /* таблица: сортировка по клику, пагинация */
@@ -320,30 +320,60 @@ function nowHtml(a) {
   ].join("");
 }
 
+/* цвет фона подарка по названию (Emerald, Coral Red, Onyx Black...) - для подсветки карточек */
+const BD_COLORS = [
+  [/black|onyx|obsidian|raven|midnight|night|dark/, "#3a3f4b"], [/white|pearl|ivory|snow|platinum|milk/, "#cfd3dc"],
+  [/red|ruby|coral|cherry|crimson|scarlet|burgundy|wine|blood/, "#e0524a"], [/pink|rose|pinkie|flamingo|blush|bubble/, "#e46fae"],
+  [/purple|violet|amethyst|grape|lavender|plum|orchid|mystic|indigo dye/, "#9b6cf6"],
+  [/blue|sapphire|navy|cobalt|indigo|sky|azure|ocean|sea|denim/, "#4c8df6"], [/cyan|turquoise|aqua|teal|lagoon|pacific/, "#22c2b6"],
+  [/green|emerald|mint|malachite|shamrock|hunter|jade|khaki|lime|olive|forest|moss/, "#3cbf7a"],
+  [/gold|yellow|amber|lemon|banana|honey|sun/, "#e8b730"], [/orange|carrot|tangerine|copper|pumpkin|apricot|peach/, "#f08a3c"],
+  [/brown|chocolate|coffee|cappuccino|caramel|mocha|chestnut|walnut|cocoa/, "#a36b48"], [/grey|gray|silver|steel|ash|stone|smoke/, "#9aa1ad"],
+];
+function bdColor(name) {
+  const n = String(name || "").toLowerCase();
+  if (!n) return "var(--accent)";
+  for (const [rx, c] of BD_COLORS) if (rx.test(n)) return c;
+  let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return `hsl(${h} 65% 58%)`;
+}
+
+/* плитка подарка: картинка на подсветке цвета фона, поверх - главная цифра */
+function giftTile({slug, photo, title, sub, big, bigCls = "", note, chip, link}) {
+  const src = photo || img(slug);
+  const href = link || nftLink(slug);
+  const tag = href ? `a href="${esc(href)}" target="_blank" rel="noopener"` : "div";
+  return `<${tag} class="gtile" style="--bd:${bdColor(sub)}">
+    <div class="gtile-img">${src ? `<img loading="lazy" src="${esc(src)}" alt="" onerror="this.remove()">` : ic("gift")}${chip ? `<span class="gtile-chip">${chip}</span>` : ""}</div>
+    <div class="gtile-b"><div class="gtile-t">${esc(title)}</div><div class="gtile-s">${esc(sub || "")}</div>
+      <div class="gtile-big ${bigCls}">${big}</div>${note ? `<div class="gtile-n">${note}</div>` : ""}</div></${href ? "a" : "div"}>`;
+}
+
 function offersHtml(off) {
   if (!off) return empty("Офферов пока нет", "Появятся после обновления бота до v38");
   if (!off.on) return empty("Офферы выключены", "Включить: /set OFFERS 1");
   const s = off.settings || {};
   const head = `<div class="sub2" style="padding:10px 14px 0">${off.live ? '<span class="tag down">ставит по-настоящему</span>' : '<span class="tag acc">пробно</span>'}
-    оффер на ${num(s.discount_pct, 0)}% ниже справедливой цены, снимается через ${num(s.ttl_hours, 1)} ч, не больше ${num(s.max_active, 0)} сразу${off.error ? ` · <span class="down">${esc(off.error)}</span>` : ""}</div>`;
+    на ${num(s.discount_pct, 0)}% ниже справедливой цены · снимает через ${num(s.ttl_hours, 0)} ч · до ${num(s.max_active, 0)} сразу${off.error ? ` · <span class="down">${esc(off.error)}</span>` : ""}</div>`;
   const rows = off.live ? off.active : off.preview;
-  if (!rows?.length) return head + empty(off.live ? "Активных офферов нет" : "Сейчас подходящих лотов нет", off.live ? "Бот ставит их раз в 10 минут, если хватает баланса и лимитов" : "");
-  return head + `<div class="offer-list">${rows.map(o => {
-    const title = `${o.collection}${o.number ? " #" + o.number : ""}`;
-    const price = o.amount ?? o.price, left = o.ts ? (o.ts + (s.ttl_hours || 2) * 3600 - Date.now() / 1000) : null;
-    return `<div class="offer"><div><div class="strong">${esc(title)}</div><div class="sub2">${esc(o.model)}${o.backdrop ? " · " + esc(o.backdrop) : ""}</div></div>
-      <div class="r"><b>${money(price)}</b><div class="sub2">лот ${money(o.lot_price)} · цена ${money(o.fair)}</div></div>
-      <div class="r sub2">${left != null ? (left > 0 ? "снимется через " + dur(left) : "снимается") : "выгода " + pct(o.pct, 0)}</div></div>`;
+  if (!rows?.length) return head + empty(off.live ? "Активных офферов нет" : "Подходящих лотов сейчас нет",
+    off.live ? "Бот ставит их раз в 10 минут, если хватает баланса и лимитов" : "");
+  return head + `<div class="gtiles">${rows.map(o => {
+    const left = o.ts ? (o.ts + (s.ttl_hours || 2) * 3600 - Date.now() / 1000) : null;
+    return giftTile({slug: o.slug, title: `${o.collection}${o.number ? " #" + o.number : ""}`, sub: [o.model, o.backdrop].filter(Boolean).join(" · "),
+      big: money(o.amount ?? o.price), note: `лот ${money(o.lot_price)} · рынок ${money(o.fair)}`,
+      chip: left != null ? (left > 0 ? "⏱ " + dur(left) : "снимается") : "+" + num(o.pct, 0) + "%"});
   }).join("")}</div>`;
 }
 
 function positionsHtml(open) {
   if (!open.length) return empty("Подарков на продаже нет", "Купленные ботом подарки появятся здесь");
-  return `<div class="offer-list">${open.map(t => {
+  return `<div class="gtiles">${open.map(t => {
     const dear = t.list_price && t.fair_now && t.list_price > t.fair_now * 1.05;
-    return `<div class="offer"><div>${giftCell(t.slug, t.collection, t.model)}</div>
-      <div class="r"><b>${money(t.list_price || t.est_value)}</b><div class="sub2">куплен за ${money(t.cost)}</div></div>
-      <div class="r sub2">${dear ? '<span class="tag warn">дороже рынка</span>' : t.fair_now ? "рынок " + money(t.fair_now) : "держим " + dur(t.holding)}</div></div>`;
+    return giftTile({slug: t.slug, title: t.collection, sub: [t.model, t.backdrop].filter(Boolean).join(" · "),
+      big: (t.list_price || t.est_value) ? money(t.list_price || t.est_value) : '<span class="dim" style="font-size:13px;font-family:inherit">не выставлен</span>',
+      note: `куплен за ${money(t.cost)} · держим ${dur(t.holding)}`,
+      chip: dear ? "дороже рынка" : t.unrealized != null ? (t.unrealized >= 0 ? "+" : "") + num(t.unrealized_roi, 0) + "%" : ""});
   }).join("")}</div>`;
 }
 
@@ -351,26 +381,30 @@ async function pageDashboard(el) {
   el.innerHTML = loading();
   try {
     const [o, a, ev, tr] = await Promise.all([api("overview"), api("autobuy"), api("events?limit=120"), api("trades")]);
-    const k = o.kpi;
+    const k = o.kpi, S0 = a.status || {};
     const open = tr.trades.filter(t => t.mode === "real" && !t.sell_ts);
+    const bal = S0.balance?.portals;
     el.innerHTML = `
-      <div class="kpis">
-        ${kpi("Заработано", money(k.realized, {sign: true}), `${num(k.sales, 0)} продаж, после комиссий`, {cls: pnlCls(k.realized)})}
-        ${kpi("Сегодня", money(k.today, {sign: true}), "закрытые сделки", {cls: pnlCls(k.today) || "dim"})}
-        ${kpi("В подарках", money(k.invested_open), `${num(k.inventory, 0)} шт. на продаже`)}
-        ${kpi("Если продать всё", money(k.unrealized, {sign: true}), "по цене выставления", {cls: pnlCls(k.unrealized)})}
-      </div>
+      <section class="hero">
+        <div class="hero-main"><div class="hero-l">Заработано всего</div>
+          <div class="hero-v ${pnlCls(k.realized)}">${money(k.realized, {sign: true})}</div>
+          <div class="hero-s">${num(k.sales, 0)} продаж после комиссий · сегодня <b class="${pnlCls(k.today)}">${money(k.today, {sign: true})}</b></div></div>
+        <div class="hero-side">
+          <div><div class="hero-l">Баланс Portals</div><div class="hero-m">${bal == null ? "—" : num(bal) + " TON"}</div></div>
+          <div><div class="hero-l">В подарках</div><div class="hero-m">${money(k.invested_open)}</div><div class="hero-s">${num(k.inventory, 0)} шт. · если продать ${money(k.unrealized, {sign: true})}</div></div>
+          <div><div class="hero-l">Режим</div><div class="hero-m">${modeTag(a.mode)}</div></div>
+        </div>
+      </section>
       <div class="grid g2">
         ${panel("Что делает бот", nowHtml(a), {actions: `<a class="btn" href="#/autobuy">Подробнее</a>`})}
-        ${panel("Офферы бота", offersHtml(a.status?.offers), {flush: true})}
-      </div>
-      <div class="grid g2" style="margin-top:12px">
-        ${panel("Мои подарки", positionsHtml(open), {flush: true, actions: `<a class="btn" href="#/portfolio">Все</a>`})}
         ${panel("События", `<div class="feed" id="d-feed"></div>`, {flush: true})}
-      </div>`;
+      </div>
+      <div style="margin-top:12px">${panel("Мои подарки", positionsHtml(open), {flush: true, actions: `<a class="btn" href="#/portfolio">Все</a>`})}</div>
+      <div style="margin-top:12px">${panel("Офферы бота", offersHtml(S0.offers), {flush: true})}</div>`;
     renderFeed($("#d-feed"), ev.events);
   } catch (e) { el.innerHTML = stateBox("error", "Не удалось загрузить данные", esc(e.message)); }
 }
+
 const EV = {
   gift_detected: ["Найден лот", "zap", "info"], purchase: ["Покупка", "cart", "ok"], sale: ["Продажа", "coin", "ok"],
   offer: ["Оффер", "mail", "info"], api_error: ["Ошибка API", "alert", "bad"], rate_limit: ["Лимит запросов", "alert", "warn"],
@@ -417,7 +451,7 @@ async function pageLive(el) {
       $("#lv-cards").innerHTML = rows.length ? `<div class="live-grid">${shown.map(x => {
         const src = x.photo || img(x.slug);
         const title = x.collection + (x.number ? " #" + x.number : "");
-        return `<div class="live-card ${x.gone ? "gone" : ""}">
+        return `<div class="live-card ${x.gone ? "gone" : ""}" style="--bd:${bdColor(x.backdrop)}">
           <div class="live-img">${src ? `<img loading="lazy" src="${esc(src)}" alt="" onerror="this.remove()">` : ""}<span class="tag ${x.pct >= 12 ? "up" : "acc"} live-pct">${pct(x.pct, 0)}</span></div>
           <div class="live-b">
             <div class="strong">${esc(title)}</div>
@@ -561,7 +595,7 @@ async function pageAutobuy(el) {
       const rows = sig.signals.filter(s => (!fs.newOnly || s.new_rules) && (!qq || [s.collection, s.model, s.backdrop].join(" ").toLowerCase().includes(qq)));
       table($("#ab-t"), {state: fs, rows, onRow: s => openGift(s.collection, s.model), pageSize: 50,
         empty: empty(fs.newOnly ? "По текущим правилам сигналов ещё не было" : "Сигналов нет", fs.newOnly ? "Строгая справедливая цена пропускает редкие лоты: по бэктесту 1–4 в день" : ""), cols: [
-        {k: "title", t: "Подарок", h: s => giftCell(s.slug, s.collection, s.model + (s.number ? " · #" + s.number : ""))},
+        {k: "title", t: "Подарок", h: s => giftCell(s.slug, s.collection, s.model + (s.number ? " · #" + s.number : ""), s.backdrop)},
         {k: "backdrop", t: "Фон"},
         {k: "price", t: "Цена лота", r: 1, h: s => `<b>${money(s.price)}</b>`},
         {k: "est_value", t: "Перепродажа", r: 1, title: "цена перепродажи по оценке бота", h: s => money(s.est_value)},
