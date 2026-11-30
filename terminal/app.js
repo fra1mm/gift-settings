@@ -562,7 +562,12 @@ function qualityHtml(signals) {
 
 function backtestHtml(bt) {
   if (!bt || !bt.ready) return stateBox("empty", "Бэктест ещё не посчитан", "Панель считает его раз в сутки на копии базы");
-  return bt.variants.map(v => `<div class="bt-h">${esc(v.name)}</div><div class="tbl" style="max-height:none"><table><thead><tr>
+  const strat = (bt.strategies || []).length ? `<div class="bt-h">Стратегии (лимиты: ${num(bt.limits?.buys_day ?? 5, 0)} покупок / ${num(bt.limits?.spend_day ?? 60, 0)} TON в сутки, до ${num(bt.limits?.max_buy ?? 20, 0)} TON за лот)</div><div class="tbl" style="max-height:none"><table><thead><tr>
+      <th>стратегия</th><th class="r">сделок</th><th class="r">в день</th><th class="r">в плюсе</th><th class="r">медиана ROI</th><th class="r">итог после комиссии</th><th class="r">макс. просадка</th><th class="r">на TON·день</th></tr></thead><tbody>
+      ${bt.strategies.map(r => `<tr><td>${esc(r.title)}</td><td class="r">${num(r.trades, 0)}</td><td class="r">${num(r.per_day, 1)}</td><td class="r">${r.win_pct == null ? "—" : pct(r.win_pct, 0, false)}</td>
+        <td class="r ${pnlCls(r.median_roi)}">${r.median_roi == null ? "—" : pct(r.median_roi)}</td><td class="r ${pnlCls(r.net_ton)}">${money(r.net_ton, {sign: true})}</td>
+        <td class="r down">${money(r.max_drawdown_ton)}</td><td class="r">${r.profit_per_ton_day == null ? "—" : num(r.profit_per_ton_day, 3)}</td></tr>`).join("")}</tbody></table></div>` : "";
+  return strat + bt.variants.map(v => `<div class="bt-h">${esc(v.name)}</div><div class="tbl" style="max-height:none"><table><thead><tr>
       <th class="r">порог выгоды</th><th class="r">сделок в день</th><th class="r">продано по цели</th><th class="r">в среднем</th><th class="r">медиана ROI</th><th class="r">итого</th></tr></thead><tbody>
       ${v.rows.map(r => `<tr><td class="r">от ${r.threshold}%</td><td class="r">${num(r.per_day, 1)}</td><td class="r">${pct(r.hit_pct, 0, false)}</td>
         <td class="r ${pnlCls(r.mean_ton)}">${money(r.mean_ton, {sign: true})}</td><td class="r ${pnlCls(r.median_roi)}">${pct(r.median_roi)}</td>
