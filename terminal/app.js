@@ -951,10 +951,12 @@ function systemSection(el, s) {
     const stIc = {ok: ["ok", "up"], bad: ["x", "down"], warn: ["alert", "dim"], unknown: ["help", "dim"]};
     const mr = s.mrkt;
     el.innerHTML = `
+      ${s.mrkt_paused ? banner("warn", `<b>${esc(s.mrkt_paused.text)}</b>. ${esc(s.mrkt_paused.detail)}.`) : ""}
       ${hasMrkt() && mr.status === "banned" ? banner("bad", `<b>MRKT: аккаунт заблокирован</b> (первый 403 banned ${dt(mr.first_ban)}, последний ${dt(mr.last_ban?.[0])}). ${mr.auth_attempts_after_ban > 1 ? `После бана в логе ещё <b>${mr.auth_attempts_after_ban}</b> попыток входа: бот должен был остановить все запросы к MRKT до ручного вмешательства. Это нужно исправить в коде бота.` : ""}`) : ""}
       <div class="kpis">
         ${kpi("Бот", `<span class="dot ${s.bot.running ? "ok" : ""}"></span> ${s.bot.running ? "работает" : "остановлен"}`, `лог: ${ago(s.bot.log_mtime)}`, {title: s.bot.rule})}
         ${kpi("Площадки", esc(marketsLabel()), "из настроек бота (MARKETS)")}
+        ${s.mrkt_paused ? kpi("MRKT", '<span class="dim">PAUSED</span>', "waiting for support") : ""}
         ${hasMrkt() ? kpi("MRKT", mr.status === "banned" ? '<span class="down">заблокирован</span>' : mr.status === "ok" ? '<span class="up">вход есть</span>' : "неизвестно", mr.last_ban ? `403 ${ago(mr.last_ban[0])}` : "") +
           kpi("Последний вход", mr.last_auth ? tm(mr.last_auth) : "—", mr.last_auth ? dt(mr.last_auth) : "") +
           kpi("Последний успешный запрос", mr.last_ok_request ? tm(mr.last_ok_request) : "—", "по логу") : ""}
@@ -993,6 +995,7 @@ async function pageSettings(el) {
     const lowBal = a.mode === "live" && bal != null && bal < ((L.price_range || [2])[0]);
     const refresh = store.get("refresh", 30), mr = sys.mrkt || {};
     el.innerHTML = `
+      ${sys.mrkt_paused ? banner("warn", `<b>${esc(sys.mrkt_paused.text)}</b>. ${esc(sys.mrkt_paused.detail)}.`) : ""}
       ${hasMrkt() && mr.status === "banned" ? banner("bad", `<b>MRKT: аккаунт заблокирован</b> (последний 403 ${dt(mr.last_ban?.[0])}). Подробности - в «Техническое состояние».`) : ""}
       <div class="kpis">
         ${kpi("Бот", `<span class="dot ${sys.bot.running ? "ok" : "bad"}"></span> ${sys.bot.running ? "работает" : "остановлен"}`, `лог обновлён ${ago(sys.bot.log_mtime)}`)}
