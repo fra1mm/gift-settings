@@ -65,15 +65,19 @@ const ic = (n, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="no
 
 /* ============================== данные ============================== */
 const cache = {};
+/* v58: какие данные нужны странице - чтобы при автообновлении скачать их ЗАРАНЕЕ и подменить страницу за один кадр */
+const USED = {};
+async function fetchApi(path) {
+  if (STATIC) return staticApi(path);
+  const r = await fetch("/api/" + path, {cache: "no-store"});
+  const d = await r.json().catch(() => ({error: "сервер вернул не JSON"}));
+  if (!r.ok || d.error) throw new Error(d.error || ("HTTP " + r.status));
+  return d;
+}
 async function api(path, {fresh} = {}) {
+  if (!path.startsWith("gift")) (USED[current()] ||= new Set()).add(path);
   if (!fresh && cache[path] && Date.now() - cache[path].t < 4000) return cache[path].d;
-  let d;
-  if (STATIC) d = await staticApi(path);
-  else {
-    const r = await fetch("/api/" + path, {cache: "no-store"});
-    d = await r.json().catch(() => ({error: "сервер вернул не JSON"}));
-    if (!r.ok || d.error) throw new Error(d.error || ("HTTP " + r.status));
-  }
+  const d = await fetchApi(path);
   cache[path] = {t: Date.now(), d};
   return d;
 }
@@ -245,8 +249,12 @@ function baseOpts() {
     },
   };
 }
+let ANIM_UNTIL = 0;
+const MOTION = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 function mkChart(id, cfg) {
   const el = document.getElementById(id); if (!el) return;
+  // v58: график «прорисовывается» при открытии страницы или карточки; при автообновлении - мгновенно
+  if (MOTION && (Date.now() < ANIM_UNTIL || id.startsWith("dr-")) && cfg.options) cfg.options.animation = {duration: 650, easing: "easeOutQuart"};
   if (charts.has(id)) charts.get(id).destroy();
   charts.set(id, new Chart(el, cfg));
 }
@@ -1112,7 +1120,7 @@ async function pageSettings(el) {
     const S0 = a.status || {}, L = S0.limits || {}, F = S0.fair || {}, today = S0.today || a.today_db || {};
     const bal = S0.balance?.portals, maxBuys = L.max_buys_day ?? a.settings?.MAX_BUYS_PER_DAY, maxSpend = L.max_spend_day ?? a.settings?.MAX_SPEND_PER_DAY_TON;
     const lowBal = a.mode === "live" && bal != null && bal < ((L.price_range || [2])[0]);
-    const refresh = store.get("refresh", 30), mr = sys.mrkt || {};
+    const refresh = store.get("refresh2", 5), mr = sys.mrkt || {};
     el.innerHTML = `
       ${sys.mrkt_paused ? banner("warn", `<b>${esc(sys.mrkt_paused.text)}</b>. ${esc(sys.mrkt_paused.detail)}.`) : ""}
       ${hasMrkt() && mr.status === "banned" ? banner("bad", `<b>MRKT: аккаунт заблокирован</b> (последний 403 ${dt(mr.last_ban?.[0])}). Подробности - в «Техническое состояние».`) : ""}
@@ -1128,7 +1136,7 @@ async function pageSettings(el) {
         ${panel("Панель", `<div class="kv">
           <div class="k">Валюта</div><div class="v"><div class="seg" id="st-ccy">${["USD", "TON"].map(c => `<button data-k="${c}" class="${CCY === c ? "on" : ""}" ${c === "USD" && !rate() ? "disabled" : ""}>${c}</button>`).join("")}</div></div>
           <div class="k">Тема</div><div class="v"><div class="seg" id="st-theme">${[["dark", "Тёмная"], ["light", "Светлая"]].map(([k, t]) => `<button data-k="${k}" class="${(document.documentElement.dataset.theme || "dark") === k ? "on" : ""}">${t}</button>`).join("")}</div></div>
-          <div class="k">Обновление</div><div class="v"><select id="st-ref">${[[0, "вручную"], [15, "каждые 15 с"], [30, "каждые 30 с"], [60, "каждую минуту"]].map(([k, t]) => `<option value="${k}" ${refresh == k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+          <div class="k">Обновление</div><div class="v"><select id="st-ref">${[[0, "вручную"], [5, "каждые 5 с"], [10, "каждые 10 с"], [30, "каждые 30 с"], [60, "каждую минуту"]].map(([k, t]) => `<option value="${k}" ${refresh == k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
           <div class="k">Курс TON/USD</div><div class="v">${rate() ? "$" + num(rate(), 3) : '<span class="dim">недоступен</span>'}</div>
           ${STATIC ? `<div class="k">Доступ к сайту</div><div class="v"><button class="btn" id="st-lock">${ic("lock")}Выйти</button></div>` : ""}
         </div>`)}
@@ -1146,7 +1154,7 @@ async function pageSettings(el) {
     $$("#st-ccy button").forEach(b => b.onclick = () => setCcy(b.dataset.k));
     $$("#st-theme button").forEach(b => b.onclick = () => { document.documentElement.dataset.theme = b.dataset.k; store.set("theme", b.dataset.k); render(); });
     if (STATIC) $("#st-lock").onclick = lockSite;
-    $("#st-ref").onchange = e => { store.set("refresh", +e.target.value); setupRefresh(); toast("Сохранено"); };
+    $("#st-ref").onchange = e => { store.set("refresh2", +e.target.value); setupRefresh(); toast("Сохранено"); };
     wireMore(el, {
       "st-funnel": async body => {
         const sig = await api("signals");
@@ -1254,6 +1262,11 @@ async function render() {
   if (same) page.style.minHeight = page.offsetHeight + "px";   // пока грузится, высота не схлопывается
   destroyCharts();
   const box = document.createElement("div");
+  if (!same) {   // v58: плавное появление - только при переходе на страницу, не при автообновлении
+    USED[p] = new Set();
+    box.className = "enter"; ANIM_UNTIL = Date.now() + 1500;
+    setTimeout(() => box.classList.remove("enter"), 1500);
+  }
   page.replaceChildren(box);
   try { await RENDER[p](box); }
   finally { if (seq === RENDER_SEQ) { page.style.minHeight = ""; if (same) scrollTo(0, y); } }
@@ -1284,14 +1297,29 @@ function drawCcy() {
   $$("#ccy button").forEach(b => b.onclick = () => setCcy(b.dataset.k));
 }
 function setCcy(c) { CCY = c; store.set("ccy", c); drawCcy(); render(); }
-let timer = null;
+let timer = null, REFRESHING = false;
+/* v58: незаметное автообновление - свежие данные скачиваются в фоне, страница остаётся как есть;
+   подмена - когда всё уже в кеше (без заглушек «загрузка», графики без анимации, прокрутка на месте). */
+async function softRefresh() {
+  if (REFRESHING) return;                      // прошлое обновление ещё идёт - не накладываем
+  REFRESHING = true;
+  try {
+    const p = current(), paths = [...(USED[p] || [])];
+    const got = await Promise.all(paths.map(x => fetchApi(x).then(d => [x, d], () => null)));
+    if (p !== current() || $("#drawer").classList.contains("open")) return;   // пока качали, ушли со страницы
+    await sideStatus();
+    resetData();
+    const now = Date.now();
+    for (const g of got) if (g) cache[g[0]] = {t: now, d: g[1]};
+    await render();
+  } finally { REFRESHING = false; }
+}
 function setupRefresh() {
   clearInterval(timer);
-  const sec = store.get("refresh", 30);
-  if (sec > 0) timer = setInterval(async () => {
+  const sec = store.get("refresh2", 5);
+  if (sec > 0) timer = setInterval(() => {
     if ($("#drawer").classList.contains("open") || document.activeElement?.matches("input,select") || document.hidden) return;
-    resetData();
-    await sideStatus(); render();
+    softRefresh();
   }, sec * 1000);
 }
 
