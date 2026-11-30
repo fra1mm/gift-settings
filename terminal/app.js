@@ -265,6 +265,34 @@ function barPnL(id, labels, values) {
   const o = baseOpts(); o.plugins.tooltip.callbacks = {label: c => tonTip(c)};
   mkChart(id, {type: "bar", data: {labels, datasets: [{data: values.map(v => ccyVal(v)), backgroundColor: values.map(v => v >= 0 ? css("--up") : css("--down")), borderRadius: css("--chart-line") ? 0 : 3, maxBarThickness: 28}]}, options: withCcyAxis(o)});
 }
+/* v59: продажи -> график, а не облако точек: медиана цены по интервалам времени + коридор (средняя половина продаж).
+   Выбросы (в 3 раза дороже/дешевле медианы - обычно редкие фоны) в линию не идут, их число пишется под графиком. */
+const quant = (a, f) => { const i = (a.length - 1) * f, lo = Math.floor(i), hi = Math.ceil(i); return a[lo] + (a[hi] - a[lo]) * (i - lo); };
+const SALE_STEPS = [900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
+function salesSeries(sales, maxPoints = 36) {
+  const S = sales.filter(s => s.price > 0 && s.ts).sort((a, b) => a.ts - b.ts);
+  if (!S.length) return {pts: [], out: 0, step: 0};
+  const med = quant(S.map(s => s.price).sort((a, b) => a - b), .5);
+  const keep = S.filter(s => s.price <= med * 3 && s.price >= med / 3), out = S.length - keep.length;
+  if (keep.length <= 24) return {pts: keep.map(s => ({x: s.ts, y: ccyVal(s.price), lo: ccyVal(s.price), hi: ccyVal(s.price), n: 1, s})), out, step: 0};
+  const span = keep[keep.length - 1].ts - keep[0].ts, step = SALE_STEPS.find(b => b >= Math.max(span / maxPoints, span * 4 / keep.length)) || SALE_STEPS[SALE_STEPS.length - 1];   // в среднем >= 4 продаж на точку
+  const m = new Map();
+  for (const x of keep) { const k = Math.floor(x.ts / step); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
+  const pts = [...m].sort((a, b) => a[0] - b[0]).map(([k, a]) => {
+    const p = a.map(x => x.price).sort((u, v) => u - v);
+    return {x: Math.round(a.reduce((t, x) => t + x.ts, 0) / a.length), y: ccyVal(quant(p, .5)), lo: ccyVal(quant(p, .25)), hi: ccyVal(quant(p, .75)),
+            n: a.length, s: a[a.length - 1], k0: k * step, k1: (k + 1) * step};
+  });
+  return {pts, out, step};
+}
+const stepName = st => !st ? "по каждой продаже" : "медиана за " + (st < 3600 ? st / 60 + " мин" : st < 86400 ? st / 3600 + " ч" : st === 86400 ? "сутки" : st / 86400 + " дн");
+const tipMoney = v => money(v / (CCY === "USD" && rate() ? rate() : 1)).replace(/<[^>]+>/g, "");
+const salesTip = {
+  title: c => { const r = c[0].raw; return r.n > 1 ? `${dt(r.k0)} – ${r.k1 - r.k0 < 86400 ? tm(r.k1) : dt(r.k1)}` : dt(r.x); },
+  label: c => { const r = c.raw; return r.n > 1 ? [`медиана ${tipMoney(r.y)}`, `${r.n} продаж · ${tipMoney(r.lo)} – ${tipMoney(r.hi)}`]
+    : [`${tipMoney(r.y)}${r.s?.number ? " · #" + r.s.number : ""}`, [r.s?.backdrop, r.s?.symbol].filter(Boolean).join(" · ")].filter(Boolean); },
+};
+function salesNote(r) { return `${stepName(r.step)}${r.step ? ", полоса - где прошла средняя половина продаж" : ""}${r.out ? ` · без ${r.out} ${r.out === 1 ? "выброса" : "выбросов"} (в 3 раза дороже или дешевле обычного)` : ""}`; }
 function lineChart(id, labels, values, {color = "--accent", fill = true} = {}) {
   const o = baseOpts(); o.plugins.tooltip.callbacks = {label: c => tonTip(c)};
   const line = css("--chart-line");
@@ -745,15 +773,25 @@ async function openGift(collection, model) {
         <div class="k">Лотов за 24 ч</div><div class="v">${num(I.listings_24h, 0)} <span class="dim">(было ${num(I.listings_prev_24h, 0)}${I.listings_change_pct != null ? ", " + pct(I.listings_change_pct) : ""})</span> · в продаже ~${num(I.active_lots ?? 0, 0)}</div>
         <div class="k">Мои сделки</div><div class="v">${num(I.own.trades, 0)}${I.own.closed ? ` · итог ${money(I.own.pnl, {sign: true})}` : ""}</div>
       </div>`, {hint: "только база бота"}); })() : ""}
-      ${panel("История цены продаж", g.sales.length ? chartBox("dr-sales") : stateBox("need", "Нет продаж этой модели в базе", "таблица sales пустая"), {hint: "реальные продажи, TON"})}
+      ${panel("История цены продаж", g.sales.length ? chartBox("dr-sales") + `<div class="sub2" id="dr-sales-note" style="margin-top:8px"></div>` : stateBox("need", "Нет продаж этой модели в базе", "таблица sales пустая"), {hint: "реальные продажи, TON"})}
       ${panel("Последние продажи", g.sales.length ? `<div id="dr-st"></div>` : empty("Нет продаж"), {flush: true})}
       ${panel("Сигналы бота", g.signals.length ? g.signals.map(x => `<div class="ev"><div class="t">${tm(x.ts)}</div><div class="i info">${ic("zap")}</div><div><div class="txt">${esc(x.title)}</div><div class="meta">оценка ${money(x.est_value)}</div></div><div class="p">${money(x.price)}<div class="up" style="font-size:12px">${pct(x.pct)}</div></div></div>`).join("") : empty("Сигналов не было"), {flush: true})}
       ${panel("Сделки бота", g.trades.length ? g.trades.map(t => `<div class="ev"><div class="t">${tm(t.buy_ts)}</div><div class="i ok">${ic("cart")}</div><div><div class="txt">${esc(t.title)}</div><div class="meta">купил ${money(t.cost)}${t.sale_price != null ? ` · продал ${money(t.sale_price)}` : ""}</div></div><div class="p ${pnlCls(t.net_profit ?? t.unrealized)}">${money(t.net_profit ?? t.unrealized, {sign: true})}</div></div>`).join("") : empty("Бот эту модель не покупал"), {flush: true})}
     </div>`);
     if (g.sales.length) {
-      const o = baseOpts(); o.scales.x = {type: "linear", grid: {display: false}, ticks: {color: css("--muted"), callback: v => new Date(v * 1000).toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit"})}};
-      o.plugins.tooltip.callbacks = {title: c => dt(c[0].raw.x), label: c => money(c.raw.y / (CCY === "USD" && rate() ? rate() : 1)).replace(/<[^>]+>/g, "")};
-      mkChart("dr-sales", {type: "scatter", data: {datasets: [{data: g.sales.map(x => ({x: x.ts, y: ccyVal(x.price)})), backgroundColor: css("--accent"), pointRadius: 3}]}, options: withCcyAxis(o)});
+      const R = salesSeries(g.sales), P = R.pts, lc = css("--chart-line") || css("--accent");
+      if (P.length) {
+        const o = baseOpts(); o.interaction = {mode: "nearest", axis: "x", intersect: false};
+        o.scales.x = {type: "linear", min: P[0].x, max: P[P.length - 1].x, grid: {display: false}, border: {display: false},
+          ticks: {color: css("--muted"), maxTicksLimit: 6, callback: v => new Date(v * 1000).toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit"})}};
+        o.plugins.tooltip.filter = c => !!c.dataset.sales;
+        o.plugins.tooltip.callbacks = salesTip;
+        const edge = k => ({type: "line", data: P.map(p => ({x: p.x, y: p[k]})), borderWidth: 0, pointRadius: 0, pointHoverRadius: 0, cubicInterpolationMode: "monotone"});
+        mkChart("dr-sales", {type: "line", data: {datasets: [edge("lo"), {...edge("hi"), fill: "-1", backgroundColor: css("--accent-soft")},
+          {type: "line", sales: true, data: P, borderColor: lc, borderWidth: 2, cubicInterpolationMode: "monotone", fill: false,
+           pointRadius: P.length <= 24 ? 2.5 : 0, pointHoverRadius: 4, pointHitRadius: 10, pointBackgroundColor: lc}]}, options: withCcyAxis(o)});
+        $("#dr-sales-note").textContent = salesNote(R);
+      }
       table($("#dr-st"), {state: {sort: "ts", dir: -1}, rows: g.sales.map(x => ({...x})), pageSize: 30, cols: [
         {k: "ts", t: "Когда", h: x => dt(x.ts)}, {k: "backdrop", t: "Фон"}, {k: "symbol", t: "Символ"}, {k: "number", t: "№"},
         {k: "price", t: "Цена", r: 1, h: x => `<b>${money(x.price)}</b>`}]});
@@ -835,7 +873,7 @@ async function openLot(x) {
       charts.get("dr-lot")?.destroy(); charts.delete("dr-lot");
     } else {
       if (!$("#dr-lot")) box.innerHTML = chartBox("dr-lot");
-      const pts = a => [...a].sort((p, q) => p.ts - q.ts).map(s => ({x: s.ts, y: ccyVal(s.price), s}));
+      const Rm = salesSeries(mine), Ro = salesSeries(other);
       const xs = sel.map(s => s.ts), x0 = Math.min(...xs, x.ts), x1 = Math.max(...xs, x.ts);
       const txt = css("--chart-line") || css("--text"), up = css("--up"), mut = css("--muted");
       const ref = (label, y, color) => ({type: "line", label, data: [{x: x0, y: ccyVal(y)}, {x: x1, y: ccyVal(y)}], borderColor: color, borderWidth: 1, borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0, fill: false});
@@ -843,8 +881,8 @@ async function openLot(x) {
         const g = ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, "rgba(255,255,255,.16)"); g.addColorStop(1, "rgba(255,255,255,0)"); return g; };
       const line = (data, color, w, extra) => ({type: "line", sales: true, data, borderColor: color, borderWidth: w, cubicInterpolationMode: "monotone",
         pointRadius: 0, pointHoverRadius: 4, pointHitRadius: 10, pointBackgroundColor: color, ...extra});
-      const ds = [line(pts(mine), txt, 2, {fill: "start", backgroundColor: fade})];
-      if (fs.bd === "all") ds.push(line(pts(other), mut, 1.25, {fill: false, borderDash: [2, 3]}));
+      const ds = [line(Rm.pts, txt, 2, {fill: "start", backgroundColor: fade, pointRadius: Rm.pts.length <= 24 ? 2 : 0})];
+      if (fs.bd === "all") ds.push(line(Ro.pts, mut, 1.25, {fill: false, borderDash: [2, 3]}));
       ds.push(ref("Цена лота", x.price, up), ref("Продаётся ~", x.median, mut));
       ds.push({type: "scatter", data: [{x: x.ts, y: ccyVal(x.price)}], pointRadius: 4.5, pointHoverRadius: 4.5, pointBackgroundColor: css("--bg"), pointBorderColor: up, pointBorderWidth: 2, clip: false});
       const o = baseOpts();
@@ -852,8 +890,7 @@ async function openLot(x) {
       o.layout = {padding: {top: 6, right: 8}};
       o.scales.x = {type: "linear", min: x0, max: x1, grid: {display: false}, border: {display: false}, ticks: {color: mut, maxTicksLimit: 4, font: {size: 11}, callback: v => new Date(v * 1000).toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit"})}};
       o.plugins.tooltip.filter = c => !!c.dataset.sales;
-      o.plugins.tooltip.callbacks = {title: c => dt(c[0].raw.x), label: c => {
-        const s = c.raw.s; return [`${tonTip(c)}${s.number ? " · #" + s.number : ""}`, [s.backdrop, s.symbol].filter(Boolean).join(" · ")].filter(Boolean); }};
+      o.plugins.tooltip.callbacks = salesTip;
       const opts = withCcyAxis(o);
       opts.scales.y.grid = {display: false};
       opts.scales.y.ticks.maxTicksLimit = 4;
@@ -861,7 +898,8 @@ async function openLot(x) {
     }
     const p = sel.map(s => s.price).sort((a, b) => a - b);
     const med = p.length ? (p.length % 2 ? p[(p.length - 1) / 2] : (p[p.length / 2 - 1] + p[p.length / 2]) / 2) : null;
-    $("#lot-sum").innerHTML = p.length ? `${num(p.length, 0)} продаж · медиана ${money(med)} · от ${money(p[0])} до ${money(p[p.length - 1])}` : "";
+    const note = sel.length ? salesNote(salesSeries(fs.bd === "bd" ? mine : sel)) : "";
+    $("#lot-sum").innerHTML = p.length ? `${num(p.length, 0)} продаж · медиана ${money(med)} · от ${money(p[0])} до ${money(p[p.length - 1])}<br>${esc(note)}` : "";
     const rows = [...sel].sort((a, b) => b.ts - a.ts), show = expanded ? rows.slice(0, 100) : rows.slice(0, 3);
     const T = $("#lot-st");
     T.innerHTML = rows.length ? show.map(s => `<div class="lotb-row"><span class="dim">${dt(s.ts)}${fs.bd === "all" && !isMine(s) && s.backdrop ? " · " + esc(s.backdrop) : ""}</span>`
@@ -1044,7 +1082,7 @@ function analyticsMore(el, T, C, since) {
       ${kpi("Оборот", money(sum(C.map(t => t.sale_price)) + sum(bought.map(t => t.cost))), "покупки и продажи")}
     </div>
     ${C.length < MIN_CLOSED ? `<div class="sub2">Графики появятся после ${MIN_CLOSED} продаж за период (сейчас ${C.length}).</div>` : `<div class="grid g3">
-      ${["PnL по неделям", "PnL по месяцам", "Win rate во времени", "Прибыль по коллекциям", "Прибыль по моделям", "Цена покупки и продажи", "Срок удержания", "Распределение ROI"]
+      ${["PnL по неделям", "PnL по месяцам", "Win rate во времени", "Прибыль по коллекциям", "Прибыль по моделям", "Покупка и продажа по сделкам", "Срок удержания", "Распределение ROI"]
         .map((t, i) => panel(t, chartBox("an-" + (i + 2), "sm"), {hint: ["", "", "накопительно", "", "", "TON", "часов", "%"][i]})).join("")}
     </div>`}`;
   if (C.length < MIN_CLOSED) return;
@@ -1059,14 +1097,15 @@ function analyticsMore(el, T, C, since) {
   const by = k => { const m = new Map(); for (const t of C) m.set(t[k] || "?", (m.get(t[k] || "?") || 0) + t.net_profit); return [...m].sort((a, b) => b[1] - a[1]).slice(0, 15); };
   const bc = by("collection"); hbar("an-5", bc.map(x => x[0]), bc.map(x => x[1]));
   const bm = by("model"); hbar("an-6", bm.map(x => x[0]), bm.map(x => x[1]));
-  const so = baseOpts(); so.interaction = {mode: "nearest", intersect: true};
-  so.scales.x = {type: "linear", title: {display: true, text: "покупка, TON", color: css("--muted")}, grid: {color: css("--line")}, ticks: {color: css("--muted")}};
-  so.scales.y.title = {display: true, text: "продажа, TON", color: css("--muted")};
-  so.plugins.tooltip.callbacks = {label: c => `${c.raw.t}: ${num(c.raw.x)} → ${num(c.raw.y)} TON`};
-  const mx = Math.max(...C.map(t => Math.max(t.cost, t.sale_price))) * 1.1;
-  mkChart("an-7", {type: "scatter", data: {datasets: [
-    {data: C.map(t => ({x: t.cost, y: t.sale_price, t: t.title})), backgroundColor: C.map(t => t.net_profit >= 0 ? css("--up") : css("--down")), pointRadius: 5},
-    {type: "line", data: [{x: 0, y: 0}, {x: mx, y: mx}], borderColor: css("--line-2"), borderDash: [4, 4], borderWidth: 1, pointRadius: 0}]}, options: so});
+  // v59: столбики по сделкам (последние 20): серый - покупка, рядом продажа (зелёная - в плюс, красная - в минус)
+  const T20 = [...C].sort((a, b) => a.sell_ts - b.sell_ts).slice(-20);
+  const so = baseOpts(); so.interaction = {mode: "index", intersect: false};
+  so.plugins.tooltip.callbacks = {title: c => T20[c[0].dataIndex].title, label: c => `${c.dataset.label}: ${tonTip(c)}`,
+    footer: c => { const t = T20[c[0].dataIndex]; return `итог ${tipMoney(ccyVal(t.net_profit))} · ${dt(t.sell_ts)}`; }};
+  mkChart("an-7", {type: "bar", data: {labels: T20.map(t => (t.model || t.collection || "").slice(0, 12)), datasets: [
+    {label: "покупка", data: T20.map(t => ccyVal(t.cost)), backgroundColor: css("--line-2"), borderRadius: 4, maxBarThickness: 18},
+    {label: "продажа", data: T20.map(t => ccyVal(t.sale_price)), backgroundColor: T20.map(t => t.net_profit >= 0 ? css("--up") : css("--down")), borderRadius: 4, maxBarThickness: 18}]},
+    options: withCcyAxis(so)});
   const hb = bucket(C.filter(t => t.duration != null).map(t => t.duration / 3600), [0, 1, 6, 12, 24, 48, 96, 168, Infinity]); histo("an-8", hb.labels, hb.counts, "--accent", " сделок");
   const rb = bucket(C.map(t => t.roi), [-Infinity, -10, 0, 5, 10, 20, 50, Infinity]);
   rb.labels = rb.labels.map(l => l.replace("-Infinity–", "< ")); histo("an-9", rb.labels, rb.counts, "--up", " сделок");
