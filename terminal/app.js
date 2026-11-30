@@ -291,64 +291,83 @@ function bucket(values, edges) {
 
 /* ============================== страницы ============================== */
 const PAGES = [
-  {id: "dashboard", t: "Сводка", icon: "dashboard", grp: "Обзор", sub: "Прибыль, сделки и события бота"},
-  {id: "analytics", t: "Аналитика", icon: "analytics", grp: "Обзор", sub: "Результаты торговли за период"},
-  {id: "live", t: "Лайв", icon: "zap", grp: "Торговля", sub: "Выгодные подарки прямо сейчас"},
-  {id: "autobuy", t: "Автопокупка", icon: "sniper", grp: "Торговля", sub: "Режим, деньги, правила, воронка решений и качество сигналов"},
-  {id: "market", t: "Рынок", icon: "market", grp: "Торговля", sub: "Срез рынка по коллекциям и моделям"},
-  {id: "portfolio", t: "Портфель", icon: "portfolio", grp: "Торговля", sub: "Подарки, купленные ботом"},
-  {id: "trades", t: "Сделки", icon: "trades", grp: "Торговля", sub: "История покупок и продаж"},
+  {id: "dashboard", t: "Сводка", icon: "dashboard", grp: "Главное", sub: "Деньги, что делает бот, офферы и подарки"},
+  {id: "autobuy", t: "Автопокупка", icon: "sniper", grp: "Главное", sub: "Правила, лимиты, офферы и почему бот покупает или нет"},
+  {id: "portfolio", t: "Портфель", icon: "portfolio", grp: "Главное", sub: "Подарки, купленные ботом"},
+  {id: "live", t: "Лайв", icon: "zap", grp: "Главное", sub: "Выгодные подарки прямо сейчас"},
+  {id: "trades", t: "Сделки", icon: "trades", grp: "Анализ", sub: "История покупок и продаж"},
+  {id: "analytics", t: "Аналитика", icon: "analytics", grp: "Анализ", sub: "Результаты торговли за период"},
+  {id: "market", t: "Рынок", icon: "market", grp: "Анализ", sub: "Срез рынка по коллекциям и моделям"},
   {id: "system", t: "Состояние", icon: "system", grp: "Система", sub: "Бот, площадки и база"},
   {id: "settings", t: "Настройки", icon: "settings", grp: "Система", sub: "Настройки бота и панели"},
 ];
 const S = {}; // состояние фильтров по страницам
 const st = (p, d) => S[p] || (S[p] = d);
 
-/* ---------- Dashboard ---------- */
+/* ---------- Сводка: главное на одном экране (v38) ---------- */
+function nowHtml(a) {
+  const S0 = a.status || {}, f = S0.funnel?.["24h"], st = f?.stages || {};
+  if (!f) return empty("Бот ещё не прислал статус", "Обновляется раз в 5 минут");
+  const why = [...(f.reasons?.no_fair || []), ...(f.reasons?.refused || [])].sort((x, y) => y[1] - x[1])[0];
+  const off = S0.offers;
+  const line = (icon, html) => `<div class="now-l">${ic(icon)}<div>${html}</div></div>`;
+  return [
+    line("eye", `За сутки бот увидел <b>${num(st.seen || 0, 0)}</b> новых лотов и всерьёз проверил <b>${num(st.checked || 0, 0)}</b>.`),
+    line("zap", `Выгодных по справедливой цене: <b>${num(st.signal || 0, 0)}</b>, куплено: <b>${num(st.bought || 0, 0)}</b>${st.would_buy ? `, купил бы: <b>${num(st.would_buy, 0)}</b>` : ""}.`),
+    why ? line("help", `Чаще всего лоты отсеиваются так: <span class="sec">${esc(why[0])}</span> (${num(why[1], 0)} раз).`) : "",
+    off?.on ? line("mail", off.live ? `Офферов за сутки: поставлено <b>${num(st.offer_placed || 0, 0)}</b>, приняли <b>${num(st.offer_accepted || 0, 0)}</b>, снято <b>${num(st.offer_canceled || 0, 0)}</b>.`
+      : `Офферы в пробном режиме: бот только показывает, какие поставил бы.`) : "",
+  ].join("");
+}
+
+function offersHtml(off) {
+  if (!off) return empty("Офферов пока нет", "Появятся после обновления бота до v38");
+  if (!off.on) return empty("Офферы выключены", "Включить: /set OFFERS 1");
+  const s = off.settings || {};
+  const head = `<div class="sub2" style="padding:10px 14px 0">${off.live ? '<span class="tag down">ставит по-настоящему</span>' : '<span class="tag acc">пробно</span>'}
+    оффер на ${num(s.discount_pct, 0)}% ниже справедливой цены, снимается через ${num(s.ttl_hours, 1)} ч, не больше ${num(s.max_active, 0)} сразу${off.error ? ` · <span class="down">${esc(off.error)}</span>` : ""}</div>`;
+  const rows = off.live ? off.active : off.preview;
+  if (!rows?.length) return head + empty(off.live ? "Активных офферов нет" : "Сейчас подходящих лотов нет", off.live ? "Бот ставит их раз в 10 минут, если хватает баланса и лимитов" : "");
+  return head + `<div class="offer-list">${rows.map(o => {
+    const title = `${o.collection}${o.number ? " #" + o.number : ""}`;
+    const price = o.amount ?? o.price, left = o.ts ? (o.ts + (s.ttl_hours || 2) * 3600 - Date.now() / 1000) : null;
+    return `<div class="offer"><div><div class="strong">${esc(title)}</div><div class="sub2">${esc(o.model)}${o.backdrop ? " · " + esc(o.backdrop) : ""}</div></div>
+      <div class="r"><b>${money(price)}</b><div class="sub2">лот ${money(o.lot_price)} · цена ${money(o.fair)}</div></div>
+      <div class="r sub2">${left != null ? (left > 0 ? "снимется через " + dur(left) : "снимается") : "выгода " + pct(o.pct, 0)}</div></div>`;
+  }).join("")}</div>`;
+}
+
+function positionsHtml(open) {
+  if (!open.length) return empty("Подарков на продаже нет", "Купленные ботом подарки появятся здесь");
+  return `<div class="offer-list">${open.map(t => {
+    const dear = t.list_price && t.fair_now && t.list_price > t.fair_now * 1.05;
+    return `<div class="offer"><div>${giftCell(t.slug, t.collection, t.model)}</div>
+      <div class="r"><b>${money(t.list_price || t.est_value)}</b><div class="sub2">куплен за ${money(t.cost)}</div></div>
+      <div class="r sub2">${dear ? '<span class="tag warn">дороже рынка</span>' : t.fair_now ? "рынок " + money(t.fair_now) : "держим " + dur(t.holding)}</div></div>`;
+  }).join("")}</div>`;
+}
+
 async function pageDashboard(el) {
-  el.innerHTML = `<div id="d-banner"></div><div class="kpis" id="d-kpi">${loading()}</div>
-  <div class="grid g-2-1">
-    <div class="stack">
-      <div class="grid g2" id="d-charts">
-        ${panel("Накопленный PnL", chartBox("c-cum", "sm"), {hint: "реализованная прибыль после комиссий", id: "p-cum"})}
-        ${panel("PnL по дням", chartBox("c-daily", "sm"), {hint: "по дате продажи", id: "p-daily"})}
-        ${panel("Покупки и продажи", chartBox("c-bs", "sm"), {hint: "штук в день", id: "p-bs"})}
-        ${panel("Прибыль по коллекциям", chartBox("c-col", "sm"), {hint: "реализованная", id: "p-col"})}
-      </div>
-    </div>
-    ${panel("Живая лента", `<div class="feed" id="d-feed">${loading()}</div>`, {hint: "события бота из базы и лога", flush: true, actions: `<a class="btn" href="#/system">${ic("system")}Состояние</a>`})}
-  </div>`;
+  el.innerHTML = loading();
   try {
-    const [o, sys, ev] = await Promise.all([api("overview"), api("system"), api("events?limit=120")]);
+    const [o, a, ev, tr] = await Promise.all([api("overview"), api("autobuy"), api("events?limit=120"), api("trades")]);
     const k = o.kpi;
-    if (hasMrkt() && sys.mrkt.status === "banned") $("#d-banner").innerHTML = banner("bad", `<b>MRKT заблокировал аккаунт бота</b> (403 banned, ${dt(sys.mrkt.first_ban)}). Панель работает только на чтение и к MRKT не обращается. ${sys.mrkt.auth_attempts_after_ban > 1 ? `После бана бот ещё ${sys.mrkt.auth_attempts_after_ban} раз пытался войти: <a href="#/system">подробнее</a>.` : ""}`);
-    $("#d-kpi").innerHTML = [
-      kpi("Реализованная прибыль", money(k.realized, {sign: true}), `${k.sales} продаж`, {cls: pnlCls(k.realized)}),
-      kpi("Нереализованная", money(k.unrealized, {sign: true}), "оценка по цене выставления", {cls: pnlCls(k.unrealized)}),
-      kpi("Сегодня", money(k.today, {sign: true}), "", {cls: pnlCls(k.today) || "dim"}),
-      kpi("7 дней", money(k.week, {sign: true}), "", {cls: pnlCls(k.week) || "dim"}),
-      kpi("30 дней", money(k.month, {sign: true}), "", {cls: pnlCls(k.month) || "dim"}),
-      kpi("Сделки", `${num(k.purchases, 0)} <span class="dim">/</span> ${num(k.sales, 0)}`, "покупок / продаж"),
-      kpi("В инвентаре", num(k.inventory, 0), money(k.invested_open) + " вложено"),
-      kpi("Win rate", k.win_rate == null ? "—" : pct(k.win_rate, 0, false), k.sales ? `из ${k.sales} закрытых` : "нет закрытых сделок"),
-      kpi("Средняя скидка", k.avg_discount == null ? "—" : pct(k.avg_discount, 1, false), "к оценке при покупке"),
-    ].join("");
-    const D = o.daily;
-    if ((k.sales || 0) < MIN_CLOSED) $("#d-charts").outerHTML = gatePanel(k.sales || 0);
-    else if (o.has_closed) {
-      lineChart("c-cum", D.map(d => d.day.slice(5)), D.map(d => d.cum), {color: "--up"});
-      barPnL("c-daily", D.map(d => d.day.slice(5)), D.map(d => d.pnl));
-      hbar("c-col", o.by_collection.map(c => c.collection), o.by_collection.map(c => c.pnl));
-    } else {
-      ["p-cum", "p-daily", "p-col"].forEach(id => $(`#${id} .panel-b`).innerHTML = empty("Нет закрытых сделок", "График появится после первой продажи"));
-    }
-    if ((k.sales || 0) >= MIN_CLOSED && D.length) {
-      const o2 = baseOpts(); o2.plugins.legend = {display: true, position: "top", align: "end", labels: {color: css("--text-2"), boxWidth: 8, boxHeight: 8, font: {size: 11}}};
-      o2.scales.y.ticks.precision = 0;
-      mkChart("c-bs", {type: "bar", data: {labels: D.map(d => d.day.slice(5)), datasets: [
-        {label: "покупки", data: D.map(d => d.buys), backgroundColor: css("--accent"), borderRadius: 3, maxBarThickness: 22},
-        {label: "продажи", data: D.map(d => d.sells), backgroundColor: css("--up"), borderRadius: 3, maxBarThickness: 22}]}, options: o2});
-    } else if ($("#p-bs")) $("#p-bs .panel-b").innerHTML = empty("Нет сделок");
+    const open = tr.trades.filter(t => t.mode === "real" && !t.sell_ts);
+    el.innerHTML = `
+      <div class="kpis">
+        ${kpi("Заработано", money(k.realized, {sign: true}), `${num(k.sales, 0)} продаж, после комиссий`, {cls: pnlCls(k.realized)})}
+        ${kpi("Сегодня", money(k.today, {sign: true}), "закрытые сделки", {cls: pnlCls(k.today) || "dim"})}
+        ${kpi("В подарках", money(k.invested_open), `${num(k.inventory, 0)} шт. на продаже`)}
+        ${kpi("Если продать всё", money(k.unrealized, {sign: true}), "по цене выставления", {cls: pnlCls(k.unrealized)})}
+      </div>
+      <div class="grid g2">
+        ${panel("Что делает бот", nowHtml(a), {actions: `<a class="btn" href="#/autobuy">Подробнее</a>`})}
+        ${panel("Офферы бота", offersHtml(a.status?.offers), {flush: true})}
+      </div>
+      <div class="grid g2" style="margin-top:12px">
+        ${panel("Мои подарки", positionsHtml(open), {flush: true, actions: `<a class="btn" href="#/portfolio">Все</a>`})}
+        ${panel("События", `<div class="feed" id="d-feed"></div>`, {flush: true})}
+      </div>`;
     renderFeed($("#d-feed"), ev.events);
   } catch (e) { el.innerHTML = stateBox("error", "Не удалось загрузить данные", esc(e.message)); }
 }
@@ -359,7 +378,7 @@ const EV = {
   bot_stopped: ["Бот остановлен", "stop", "warn"], db_backup: ["Бэкап базы", "db", "ok"],
 };
 function renderFeed(el, events) {
-  const f = store.get("feed-filter", "all");
+  const f = store.get("feed-filter2", "trade");   // по умолчанию только торговля, без служебных строк лога
   const rows = events.filter(e => f === "all" || (f === "trade" ? ["purchase", "sale", "offer", "gift_detected"].includes(e.type) : ["api_error", "rate_limit", "warning"].includes(e.type)));
   el.innerHTML = `<div class="filters" style="padding:10px 14px 0;margin:0"><div class="seg" id="feed-seg">
     ${[["all", "Все"], ["trade", "Торговля"], ["err", "Ошибки"]].map(([k, t]) => `<button data-k="${k}" class="${f === k ? "on" : ""}">${t}</button>`).join("")}</div></div>` +
@@ -371,7 +390,7 @@ function renderFeed(el, events) {
         <div><div class="txt">${esc(e.text)}</div><div class="meta">${name}${e.http ? ` · HTTP ${e.http}` : ""}${e.repeat ? ` · повторялось ${e.repeat} раз с ${tm(e.first_ts)}` : ""} · <span class="src">${e.source === "db" ? "база" : "лог"}</span></div></div>
         <div class="p">${e.price != null ? money(e.price) : ""}${e.pct != null ? `<div class="up" style="font-size:12px">${pct(e.pct)}</div>` : ""}</div></div>`;
     }).join("") : empty("Событий нет"));
-  $$("#feed-seg button", el).forEach(b => b.onclick = () => { store.set("feed-filter", b.dataset.k); renderFeed(el, events); });
+  $$("#feed-seg button", el).forEach(b => b.onclick = () => { store.set("feed-filter2", b.dataset.k); renderFeed(el, events); });
 }
 
 /* ---------- Лайв: интересные подарки и аукционы ---------- */
@@ -475,7 +494,7 @@ function funnelHtml(f) {
     return `<div class="fn ${drop ? "drop" : ""}"><div class="fn-h"><span>${label}</span><b class="num">${num(n, 0)}</b></div>
       <div class="fn-bar"><span style="width:${w}%"></span></div>${why}</div>`;
   }).join("");
-  return rows + `<div class="sub2" style="margin-top:8px">Полоски в логарифмической шкале: из тысяч лотов до покупки доходят единицы.</div>`;
+  return rows;
 }
 
 function qualityHtml(signals) {
@@ -523,15 +542,17 @@ async function pageAutobuy(el) {
         ${panel("Воронка решений", `<div class="seg" id="ab-fw" style="margin-bottom:12px">${[["1h", "1 час"], ["24h", "24 часа"]].map(([k, t]) => `<button data-k="${k}" class="${fs.fwin === k ? "on" : ""}">${t}</button>`).join("")}</div><div id="ab-funnel"></div>`, {hint: S0.ts ? "обновлено " + ago(S0.ts) : "нужна версия бота v37"})}
         ${panel("Качество сигналов", qualityHtml(sig.signals), {hint: "проверка через 24 ч по реальным продажам"})}
       </div>
-      <div style="margin-top:12px">${panel("Бэктест на реальных продажах", backtestHtml(bt), {hint: bt.ready ? `${dt(bt.at)} · ${num(bt.sales, 0)} продаж за ${bt.days} дн · удержание до ${bt.hold_h} ч` : "раз в сутки", flush: true})}</div>
+      <div style="margin-top:12px">${panel("Офферы бота", offersHtml(S0.offers), {flush: true})}</div>
       ${a.sniper_on ? `<div class="banner" style="margin-top:12px">${ic("help")}<div>Включён ещё Safe Sniper (SNIPER=1): у него свои лимиты и правила в <span class="mono">safe_sniper.py</span>.</div></div>` : ""}
-      <div class="section-t">Сигналы</div>
-      <div class="filters"><input class="grow" id="ab-q" placeholder="Поиск по коллекции, модели, фону" value="${esc(fs.q)}">
+      <details class="more"><summary>Бэктест: что было бы на реальных продажах</summary>
+        ${panel("Бэктест", backtestHtml(bt), {hint: bt.ready ? `${dt(bt.at)} · ${num(bt.sales, 0)} продаж за ${bt.days} дн · удержание до ${bt.hold_h} ч` : "раз в сутки", flush: true})}</details>
+      <details class="more"><summary>Все сигналы и проверка через 24 ч</summary>
+        <div class="filters"><input class="grow" id="ab-q" placeholder="Поиск по коллекции, модели, фону" value="${esc(fs.q)}">
         <label><input type="checkbox" id="ab-new" ${fs.newOnly ? "checked" : ""}> только по текущим правилам</label></div>
-      <div class="panel" id="ab-t"></div>
-      <div class="section-t">Журнал решений</div>
-      <div class="filters"><input class="grow" id="ab-dq" placeholder="Название лота: почему бот его не купил" value="${esc(fs.dq)}"></div>
-      <div class="panel" id="ab-d"></div>`;
+        <div class="panel" id="ab-t"></div></details>
+      <details class="more"><summary>Журнал решений: почему бот не купил лот</summary>
+        <div class="filters"><input class="grow" id="ab-dq" placeholder="Название лота" value="${esc(fs.dq)}"></div>
+        <div class="panel" id="ab-d"></div></details>`;
     const drawFunnel = () => { $("#ab-funnel").innerHTML = funnelHtml(S0.funnel?.[fs.fwin]); };
     $$("#ab-fw button").forEach(b => b.onclick = () => { fs.fwin = b.dataset.k; $$("#ab-fw button").forEach(x => x.classList.toggle("on", x === b)); drawFunnel(); });
     drawFunnel();

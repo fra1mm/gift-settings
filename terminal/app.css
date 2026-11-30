@@ -270,3 +270,19 @@ td.wrap{white-space:normal;min-width:260px}
 .fn-why{font-size:11px;color:var(--muted);margin-top:3px;padding-left:8px;border-left:2px solid var(--line-2)}
 .bt-h{padding:10px 14px 4px;font-size:12px;font-weight:600;color:var(--text-2)}
 @media (max-width:860px){.statusbar{padding:10px 16px 0}.sb-more{margin-left:0}}
+
+/* v38: простая сводка, офферы, свёрнутые подробности */
+.now-l{display:flex;gap:10px;align-items:flex-start;padding:7px 0;font-size:13px;color:var(--text-2)}
+.now-l .ic{color:var(--muted);margin-top:2px} .now-l b{color:var(--text);font-weight:600}
+.offer-list{display:flex;flex-direction:column}
+.offer{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(110px,auto);gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.offer:last-child{border-bottom:0}
+.offer .r{text-align:right} .offer b{color:var(--text);font-weight:500}
+details.more{margin-top:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+details.more>summary{cursor:pointer;padding:12px 14px;font-size:13px;font-weight:600;color:var(--text-2);list-style:none}
+details.more>summary::before{content:"▸";display:inline-block;width:16px;color:var(--muted);transition:transform .15s}
+details.more[open]>summary::before{transform:rotate(90deg)}
+details.more>summary::-webkit-details-marker{display:none}
+details.more[open]{padding:0 12px 12px}
+details.more .panel{margin-top:4px}
+@media (max-width:560px){.offer{grid-template-columns:minmax(0,1fr) auto}.offer>:last-child{display:none}}
