@@ -483,6 +483,20 @@ function radarRow(e) {
     <div class="sub2" style="margin:-4px 0 8px">оценка продажи: p25 ${money(e.p25)}, медиана ${money(e.median)}${e.portals_floor ? ", дно Portals " + money(e.portals_floor) : ", дно Portals неизвестно"} (${esc(e.scope)}) · продаж 7д/24ч ${e.sales_7d}/${e.sales_24h} · уверенность ${esc(conf)} · листинг ${age}
     ${e.reasons?.length ? `<br><span class="dim">${esc(e.reasons.join("; "))}</span>` : ""}</div>`;
 }
+function radarMetricsHtml(m) {
+  if (!m) return "";
+  if (m.error) return `<div class="sub2 dim">Замеры: ${esc(m.error)}</div>`;
+  const L = m.latency || {}, T = m.lifetime || {}, A = T.all || {}, C = T.cheap || {}, S = m.spread || {}, X = (m.exits || {}).positions || [];
+  const sg = v => v == null ? "—" : (v > 0 ? "+" : "") + num(v, 1) + "%";
+  return `<div class="bt-h">Замеры: есть ли тут арбитраж (за ${num(T.hours || 0, 1)} ч сбора)</div>
+    <div class="sub2">Задержка see.tg: медиана ${L.p50_s ?? "—"} с, у 90% событий до ${L.p90_s ?? "—"} с (на столько мы позже тех, кто смотрит MRKT напрямую).</div>
+    <div class="sub2">Все лоты MRKT с увиденным выставлением: ${num(A.n || 0, 0)}, продано ${num(A.sold || 0, 0)}, медиана до продажи ${durS(A.sold_life_p50_s)}, быстрее минуты ${A.sold_under_60s_pct == null ? "—" : pct(A.sold_under_60s_pct, 0, false)}, быстрее 5 мин ${A.sold_under_5m_pct == null ? "—" : pct(A.sold_under_5m_pct, 0, false)}.</div>
+    <div class="sub2"><b>Дешёвые (по оценке чистыми от 15%): ${num(C.n || 0, 0)}</b> - продано ${num(C.sold || 0, 0)}, снято ${num(C.delisted || 0, 0)}, ещё в продаже ${num(C.active || 0, 0)}; прожили дольше минуты ${num(C.lived_over_60s || 0, 0)} (≈${num(C.lived_over_60s_per_day || 0, 0)} в сутки)${C.sold ? `, проданные ушли за медиану ${durS(C.sold_life_p50_s)}` : ""}.
+      <span class="dim">Если дешёвые уходят быстрее минуты - вручную не успеть; если долго висят - скорее всего с ними что-то не так.</span></div>
+    <div class="sub2">Спред: продажи MRKT ${sg(S.mrkt_vs_portals_pct)} к медиане продаж Portals той же модели (${num(S.n || 0, 0)} продаж)${(S.by_hour || []).length ? " · по часам: " + S.by_hour.map(h => `${h.hour}ч ${sg(h.mrkt_vs_portals_pct)} (${h.n})`).join(", ") : ""}.</div>
+    ${(S.models || []).length ? `<div class="sub2">Модели с заметной разницей (от 3 продаж на MRKT): ${S.models.slice(0, 8).map(x => `${esc(x.collection + " · " + x.model)} ${sg(x.mrkt_vs_portals_pct)}`).join("; ")}</div>` : ""}
+    <div class="sub2">Где выгоднее продать купленное ботом: ${X.length ? X.map(x => `${esc(x.title || x.model)} - Portals ${x.portals_net != null ? money(x.portals_net) : "—"} / MRKT ${x.mrkt_net != null ? money(x.mrkt_net) : "—"}${x.better ? ` → <b>${x.better}</b> (${sg(x.gain_pct)})` : " (мало данных)"}`).join("; ") : "открытых позиций нет"}${m.exits && !m.exits.mrkt_sell_fee_confirmed ? ` <span class="dim">(комиссия продавца MRKT ${pct((m.exits.mrkt_sell_fee || 0) * 100, 0, false)} не подтверждена)</span>` : ""}.</div>`;
+}
 function radarHtml(r) {
   if (!r) return `<div class="panel" style="padding:12px 14px"><div class="sub2">Радар не подключён</div></div>`;
   if (r.error) return `<div class="panel" style="padding:12px 14px"><div class="sub2">Радар: ${esc(r.error)}</div></div>`;
@@ -493,11 +507,12 @@ function radarHtml(r) {
       <span class="dim">без обрывов за 24 ч ${pct(h.uptime_24h_pct ?? 0, 1, false)} · обрывов ${h.gaps_24h ?? 0} · сбор с ${h.collecting_since ? dt(h.collecting_since) : "—"}</span></div>
     <div class="sub2">Охват рынка MRKT: ${h.coverage_pct == null ? "ещё считается" : pct(h.coverage_pct, 0, false)} событий по лотам, которые мы видели выставленными (растёт по мере сбора) ·
       лотов: в продаже ${num(st.ACTIVE || 0, 0)}, не подтверждены после обрыва ${num(st.UNKNOWN || 0, 0)}, продано ${num(st.SOLD || 0, 0)}, снято ${num(st.DELISTED || 0, 0)} ·
-      сопоставлено с Portals ${num(r.matched || 0, 0)}</div>
+      сопоставлено с Portals ${num(r.matched || 0, 0)}${h.unknown_stale ? ` · скрыто устаревших «не подтверждён» ${num(h.unknown_stale, 0)}` : ""}</div>
     ${(r.blockers || []).map(b => `<div class="sub2 down">⚠ ${esc(b)} - сигналов нет</div>`).join("")}
     <div class="sub2">Расходы: ${["mrkt_buy_fee", "portals_sell_fee", "transfer_ton"].map(cost).join(" · ")}.
       ${U.length ? "<b>Не все расходы подтверждены - показываем только кандидатов, прибыль не подтверждена.</b>" : ""}
       Цена продажи - оценка по прошлым продажам Portals (p25, не выше дна текущих лотов), не гарантия. Покупка на MRKT, вывод и перевод - вручную, бот на MRKT не покупает.</div>
+    ${radarMetricsHtml(r.metrics)}
     <div class="bt-h">Перспективные: чистыми от 15% (${num(I.length, 0)})</div>
     ${I.length ? I.map(radarRow).join("") : `<div class="sub2">Сейчас нет</div>`}
     <div class="bt-h">Ниже порога 15%, но в плюс (${num(B.length, 0)})</div>
