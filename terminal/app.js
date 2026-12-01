@@ -473,7 +473,7 @@ function renderFeed(el, events) {
 }
 /* v60: MRKT Arbitrage Radar - кандидаты «купить на MRKT -> продать на Portals» по потоку see.tg */
 const COST_NAME = {portals_sell_fee: "комиссия Portals", mrkt_buy_fee: "комиссия MRKT", transfer_ton: "перевод"};
-const durS = s => s == null ? "—" : s < 3600 ? Math.max(1, Math.round(s / 60)) + " мин" : s < 86400 ? (s / 3600).toFixed(1) + " ч" : (s / 86400).toFixed(1) + " дн";
+const durS = s => s == null ? "—" : s < 60 ? Math.round(s) + " с" : s < 3600 ? Math.max(1, Math.round(s / 60)) + " мин" : s < 86400 ? (s / 3600).toFixed(1) + " ч" : (s / 86400).toFixed(1) + " дн";
 function radarRow(e) {
   const age = e.listing_age_s != null ? durS(e.listing_age_s) : "≥ " + durS(e.seen_age_s);
   const tag = e.status === "SIGNAL" ? '<span class="tag up">сигнал</span>' : e.status === "CANDIDATE" ? '<span class="tag warn">кандидат</span>' : '<span class="tag">ниже 15%</span>';
