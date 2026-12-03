@@ -39,9 +39,183 @@ const nftLink = slug => slug ? `https://t.me/nft/${slug}` : null;
 const slugOf = (collection, number) => collection && number ? String(collection).replace(/[^A-Za-z0-9]/g, "") + "-" + number : null;
 const giftTitle = x => (x.collection || x.title || "") + (x.number ? " #" + x.number : "");
 const giftSub = x => [x.model, x.backdrop].filter(Boolean).join(" · ");
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2200); }
+function toast(msg) {
+  const t = $("#toast"), was = t.classList.contains("show");
+  t.textContent = msg; t.classList.add("show");
+  if (was && MOTION) t.animate({scale: [1.04, 1]}, {duration: 220, easing: ease("ease-out")});   // новый текст поверх старого: лёгкий толчок
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2200);
+}
 const WIDE = matchMedia("(min-width: 1100px)");
-const MOTION = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ============================== движение (MOTION_SPEC.md) ==============================
+   Только transform/opacity. Появление - только при переходе (.enter). Автообновление двигает лишь изменившиеся числа.
+   «Уменьшить движение» выключает и CSS (токены), и все анимации из JS (каждая проверяет MOTION). */
+const RM = matchMedia("(prefers-reduced-motion: reduce)");
+let MOTION = !RM.matches;
+RM.addEventListener("change", e => { MOTION = !e.matches; if (!MOTION) document.getAnimations().forEach(a => { try { a.finish(); } catch (x) { a.cancel(); } }); });
+const EASE = {};
+const ease = n => EASE[n] || (EASE[n] = getComputedStyle(document.documentElement).getPropertyValue("--" + n).trim() || "ease-out");
+const inView = (r, pad = 0) => r.bottom > -pad && r.top < innerHeight + pad && r.width > 0;
+
+/* --- изменившиеся числа: старое значение уезжает вверх (копия, aria-hidden), новое уже в DOM и въезжает снизу --- */
+const TICK_SEL = ".answer .big, .figs3 .v, .kpi .v, .stats .v, .meter .t b, .room .v, .minifun b, .hitsum b";
+const TICK_BOX = ".answer, .kpi, .meter, .room, .figs3 > div, .stats > div, .minifun > div, .hitsum > div";
+const tickText = e => (e.querySelector(":scope > .tick-in") || e).textContent;
+const tickHtml = e => (e.querySelector(":scope > .tick-in") || e).innerHTML;
+function tickKeys(root) {
+  const out = [], seen = {};
+  for (const e of $$(TICK_SEL, root)) {
+    const box = e.closest(TICK_BOX);
+    const lab = !box || box.matches(".answer") ? "" : (box.querySelector(":scope > .l, :scope > h4, :scope > .t > span:first-child, :scope > span")?.textContent || "");
+    let k = (box?.className || "").split(" ")[0] + "|" + lab.trim().slice(0, 40);
+    seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) k += "#" + seen[k];
+    out.push([k, e]);
+  }
+  return out;
+}
+const parseNum = t => { const m = String(t).replace(/[\s\u00a0\u202f$]/g, "").replace(/−/g, "-").match(/-?\d+(?:[.,]\d+)?/); return m ? parseFloat(m[0].replace(",", ".")) : NaN; };
+function motionSnap(page) {
+  const ticks = new Map(), bars = new Map();
+  for (const [k, e] of tickKeys(page)) ticks.set(k, {t: tickText(e), h: tickHtml(e)});
+  $$(".meter", page).forEach(m => { const s = $(".bar span", m); if (s) bars.set($(".t span", m)?.textContent || "", parseFloat(s.style.width) || 0); });
+  return {ticks, bars, spot: $(".spot img.pic", page)?.src || null};
+}
+function rollTick(e, oldHtml, dir) {
+  e.classList.remove("t-on", "t-up", "t-down"); e.classList.add("tick"); if (dir) e.classList.add(dir);
+  const inner = document.createElement("span"); inner.className = "tick-in"; inner.append(...e.childNodes); e.append(inner);
+  const old = document.createElement("span"); old.className = "tick-old"; old.setAttribute("aria-hidden", "true"); old.innerHTML = oldHtml; e.append(old);
+  old.animate([{transform: "translateY(0)", opacity: 1}, {transform: "translateY(-45%)", opacity: 0}], {duration: 180, easing: ease("ease-in"), fill: "forwards"}).finished.then(() => old.remove(), () => old.remove());
+  inner.animate([{transform: "translateY(45%)", opacity: 0}, {transform: "none", opacity: 1}], {duration: 260, delay: 40, easing: ease("ease-out"), fill: "backwards"});
+  void e.offsetWidth; e.classList.add("t-on");
+  setTimeout(() => e.classList.remove("t-on"), 1300);
+}
+function motionPlay(root, snap, why) {
+  if (!MOTION || !snap) return;
+  let n = 0;
+  for (const [k, e] of tickKeys(root)) {
+    const o = snap.ticks.get(k);
+    if (!o || o.t === e.textContent || !inView(e.getBoundingClientRect())) continue;
+    if (++n > 12) break;
+    if (why === "ccy") { e.animate({opacity: [.35, 1]}, {duration: 200, easing: ease("ease-out")}); continue; }
+    const a = parseNum(o.t), b = parseNum(e.textContent);
+    rollTick(e, o.h, why === "refresh" && a === a && b === b && a !== b ? (b > a ? "t-up" : "t-down") : "");
+  }
+  if (why === "ccy") return;
+  $$(".meter", root).forEach(m => {   // полоса лимита доезжает от старого значения до нового
+    const s = $(".bar span", m), was = snap.bars.get($(".t span", m)?.textContent || ""), now = s && parseFloat(s.style.width);
+    if (s && was != null && now && Math.abs(was - now) > .2) s.animate({transform: [`scaleX(${Math.min(4, was / now)})`, "scaleX(1)"]}, {duration: 500, easing: ease("ease-inout")});
+  });
+  const sp = $(".spot", root), src = $(".spot img.pic", root)?.src || null;
+  if (sp && snap.spot && src !== snap.spot) sp.classList.add("spot-swap");
+  if (why === "user") $$("canvas, .pchart", root).forEach(c => c.animate({opacity: [.35, 1]}, {duration: 200, easing: ease("ease-out")}));
+}
+
+/* --- картинки: при тихой перерисовке старые <img> с тем же src переезжают в новую разметку (не мигают) --- */
+const LOADED = new Set();
+document.addEventListener("load", e => { if (e.target.tagName === "IMG") LOADED.add(e.target.src); }, true);
+function keepImgs(root) {
+  const m = new Map();
+  $$("img", root).forEach(i => { if (i.complete && i.naturalWidth) { const a = m.get(i.src) || []; a.push(i); m.set(i.src, a); } });
+  return m;
+}
+function reuseImgs(root, m) {
+  if (!m || !m.size) return;
+  $$("img", root).forEach(n => { const o = m.get(n.src)?.pop(); if (o && o !== n) { o.className = n.className; o.alt = n.alt; n.replaceWith(o); } });
+}
+
+/* --- бегунок переключателей (.seg) и вкладок: один элемент едет, текст меняет только цвет --- */
+const SEG_POS = {};
+let NAV_POS = null;
+function placeInd(host, on, prev, animate) {
+  if (!on) return null;
+  const had = host.classList.contains("has-ind");
+  host.classList.add("has-ind");   // класс до первого чтения размеров: иначе кнопка «on» успеет получить фон и он будет гаснуть переходом
+  if (!on.offsetWidth) { if (!had) host.classList.remove("has-ind"); return null; }
+  let ind = host.querySelector(":scope > .ind");
+  if (!ind) { ind = document.createElement("i"); ind.className = "ind"; ind.setAttribute("aria-hidden", "true"); host.prepend(ind); }
+  const p = {x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight};
+  ind.style.width = p.w + "px"; ind.style.height = p.h + "px"; ind.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  if (MOTION && animate && prev && (prev.x !== p.x || prev.y !== p.y || prev.w !== p.w))
+    ind.animate([{transform: `translate(${prev.x}px, ${prev.y}px) scaleX(${prev.w / p.w})`}, {transform: `translate(${p.x}px, ${p.y}px)`}], {duration: 320, easing: ease("spring")});
+  return p;
+}
+function segInd(seg, animate = true) {
+  if (!seg) return;
+  const p = placeInd(seg, seg.querySelector(":scope > button.on"), seg.id && SEG_POS[seg.id], animate);
+  if (p && seg.id) SEG_POS[seg.id] = p;
+}
+function navInd(animate) {
+  const nav = $("#nav"), on = $("a.on", nav), prev = NAV_POS;
+  const p = placeInd(nav, on, prev, animate);
+  if (!p) return;
+  if (MOTION && animate && prev && prev.x !== p.x) { const i = $(".ic", on); if (i && i.offsetWidth) i.animate({scale: [.86, 1]}, {duration: 380, easing: ease("spring-pop")}); }
+  NAV_POS = p;
+}
+function placeAllInd() { navInd(false); $$(".seg").forEach(s => segInd(s, false)); }
+
+/* --- FLIP: перестановка при сортировке/фильтре (только по действию пользователя, не при автообновлении) --- */
+function flip(root, mutate) {
+  if (!MOTION || !root) return mutate();
+  const before = new Map();
+  $$("[data-key]", root).forEach(e => { const r = e.getBoundingClientRect(); if (inView(r, 200)) before.set(e.dataset.key, r); });
+  mutate();
+  if (!before.size) return;
+  const moved = [], added = [];
+  $$("[data-key]", root).forEach(e => {
+    const r = e.getBoundingClientRect(); if (!inView(r, 200)) return;
+    const b = before.get(e.dataset.key);
+    if (!b) added.push(e); else if (Math.abs(b.left - r.left) + Math.abs(b.top - r.top) > 1) moved.push([e, b.left - r.left, b.top - r.top]);
+  });
+  if (moved.length + added.length > 60) { root.animate({opacity: [.6, 1]}, {duration: 160}); return; }
+  root.classList.add("flipping");
+  const runs = [];
+  moved.slice(0, 24).forEach(([e, dx, dy]) => runs.push(e.animate({transform: [`translate(${dx}px, ${dy}px)`, "none"]}, {duration: 320, easing: ease("ease-inout")})));
+  added.slice(0, 12).forEach(e => runs.push(e.animate({opacity: [0, 1], transform: ["scale(.97)", "none"]}, {duration: 220, easing: ease("ease-out")})));
+  Promise.all(runs.map(a => a.finished.catch(() => {}))).then(() => root.classList.remove("flipping"));
+}
+
+/* --- наклон плиток за указателем (только мышь), не чаще кадра --- */
+const TILT = (() => {
+  const fine = matchMedia("(hover: hover) and (pointer: fine)");
+  let el = null, raf = 0, px = -1, py = -1;
+  const reset = e => { if (e) ["--rx", "--ry", "--mx", "--my"].forEach(v => e.style.removeProperty(v)); };
+  const apply = () => {
+    raf = 0; if (!el || !el.isConnected) return;
+    const r = el.getBoundingClientRect(), max = el.classList.contains("spot") ? 3 : 6;
+    const x = Math.min(1, Math.max(0, (px - r.left) / r.width)), y = Math.min(1, Math.max(0, (py - r.top) / r.height));
+    el.style.setProperty("--ry", ((x - .5) * 2 * max).toFixed(2) + "deg"); el.style.setProperty("--rx", ((.5 - y) * 2 * max).toFixed(2) + "deg");
+    el.style.setProperty("--mx", (x * 100).toFixed(1) + "%"); el.style.setProperty("--my", (y * 100).toFixed(1) + "%");
+  };
+  const on = () => MOTION && fine.matches;
+  return {
+    move(e) {
+      if (!on() || e.pointerType !== "mouse") return;
+      const t = e.target.closest(".lot, .spot, .piece");
+      if (t !== el) { reset(el); el = t; }
+      px = e.clientX; py = e.clientY;
+      if (el && !raf) raf = requestAnimationFrame(apply);
+    },
+    leave() { reset(el); el = null; },
+    /* после автообновления под курсором новая плитка: сразу ставим наклон без перехода, чтобы она не «распрямлялась» */
+    retarget() {
+      if (!on() || !el || el.isConnected || px < 0) return;
+      el = document.elementFromPoint(px, py)?.closest(".lot, .spot, .piece") || null;
+      if (!el) return;
+      const a = $(".art", el); if (a) a.style.transition = "none";
+      apply(); if (a) { void getComputedStyle(a).transform; a.style.transition = ""; }
+    },
+  };
+})();
+
+/* --- фон страницы: два слоя, плавная смена через прозрачность --- */
+let AMB = null;
+function setAmbient(backdrop) {
+  const c = backdrop ? bdColor(backdrop) : "#c9a46a", a = $(".ambient");
+  if (c === AMB || !a) return;
+  if (AMB === null || !MOTION) { a.style.setProperty("--amb-a", c); a.style.setProperty("--amb-b", c); }
+  else { const f = !a.classList.contains("flip"); a.style.setProperty(f ? "--amb-b" : "--amb-a", c); a.classList.toggle("flip", f); }
+  AMB = c;
+}
 
 /* ============================== иконки ============================== */
 const ICONS = {
@@ -80,10 +254,14 @@ const ic = (n, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="no
 const cache = {};
 /* какие данные нужны странице - чтобы при автообновлении скачать их ЗАРАНЕЕ и подменить страницу за один кадр */
 const USED = {};
+const RAW = new WeakMap();   // исходный текст ответа: автообновление сравнивает его и не перерисовывает страницу, если ничего не изменилось
+const sameData = (a, b) => a === b || (RAW.has(a) && RAW.has(b) ? RAW.get(a) === RAW.get(b) : JSON.stringify(a) === JSON.stringify(b));
 async function fetchApi(path) {
   if (STATIC) return staticApi(path);
   const r = await fetch("/api/" + path, {cache: "no-store"});
-  const d = await r.json().catch(() => ({error: "сервер вернул не JSON"}));
+  const t = await r.text();
+  let d; try { d = JSON.parse(t); } catch (e) { d = {error: "сервер вернул не JSON"}; }
+  if (d && typeof d === "object") RAW.set(d, t);
   if (!r.ok || d.error) throw new Error(d.error || ("HTTP " + r.status));
   return d;
 }
@@ -156,8 +334,13 @@ function unlockForm(env, msg = "") {
         const k = await deriveKey($("#lk-p", box).value, env);
         const data = await decrypt(env, k);
         if ($("#lk-r", box).checked) await keyDb.set({salt: env.salt, k});
-        box.remove(); resolve({k, data});
-      } catch (err) { btn.disabled = false; btn.textContent = "Открыть"; $(".lock-err", box).textContent = "Неверный пароль"; }
+        resolve({k, data});
+        if (MOTION) { box.classList.add("out"); setTimeout(() => box.remove(), 340); } else box.remove();
+      } catch (err) {
+        btn.disabled = false; btn.textContent = "Открыть"; $(".lock-err", box).textContent = "Неверный пароль";
+        if (MOTION) { box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake"); }
+        $("#lk-p", box).select();
+      }
     };
   });
 }
@@ -235,13 +418,12 @@ function bdColor(name) {
   let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return `hsl(${h} 55% 55%)`;
 }
-function setAmbient(backdrop) { document.documentElement.style.setProperty("--amb", backdrop ? bdColor(backdrop) : "#c9a46a"); }
 
 /* картина подарка: одна картинка; свечение - CSS из цвета фона (без второй копии) */
 function art(slug, backdrop, {size = "m", inner = "", cls = "", photo = null, eager = false} = {}) {
   const src = slug ? imgUrl(slug, size) : photo;
   return `<div class="art ${cls}${src ? "" : " noimg"}" style="--bd:${bdColor(backdrop)}">
-    ${src ? `<img class="pic" src="${esc(src)}" alt="" ${eager ? "" : 'loading="lazy"'} decoding="async" onerror="this.parentNode.classList.add('noimg')">` : ""}
+    ${src ? `<img class="pic" src="${esc(src)}" alt="" ${eager ? "" : 'loading="lazy"'} decoding="${LOADED.has(src) ? "sync" : "async"}" onerror="this.parentNode.classList.add('noimg')">` : ""}
     <span class="ph">${ic("gift")}</span>${inner}</div>`;
 }
 const thumb = (slug, backdrop, photo) => art(slug, backdrop, {size: "s", cls: "thumb", photo});
@@ -265,7 +447,13 @@ function giftCell(slug, title, sub, backdrop) {
 }
 const seg = (id, items, cur, attr = "k") => `<div class="seg" id="${id}" role="group">${items.map(([k, t]) => `<button type="button" data-${attr}="${k}" class="${String(cur) === String(k) ? "on" : ""}">${t}</button>`).join("")}</div>`;
 function wireSeg(root, id, fn, attr = "k") {
-  $$(`#${id} button`, root).forEach(b => b.onclick = () => { $$(`#${id} button`, root).forEach(x => x.classList.toggle("on", x === b)); fn(b.dataset[attr]); });
+  const seg = $(`#${id}`, root);
+  $$(`#${id} button`, root).forEach(b => b.onclick = () => {
+    $$(`#${id} button`, root).forEach(x => x.classList.toggle("on", x === b));
+    fn(b.dataset[attr]);
+    if (seg && seg.isConnected) segInd(seg);   // страница не перерисовалась (фильтр на месте) - бегунок едет здесь
+  });
+  segInd(seg);
 }
 const clsTag = c => c && c !== "?" ? `<span class="tag ${c === "A" ? "up" : c === "C" ? "down" : "gold"}">${esc(c)}</span>` : "";
 
@@ -308,10 +496,10 @@ function table(el, opts) {
   const sorted = get ? [...rows].sort((a, b) => { const x = get(a), y = get(b); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x > y ? 1 : x < y ? -1 : 0) * state.dir; }) : rows;
   const lim = state.limit || pageSize;
   el.innerHTML = `<div class="tbl"><table><thead><tr>${cols.map(c => `<th class="${c.r ? "r" : ""} ${state.sort === c.k ? "sort" : ""}" data-k="${c.k}" title="${esc(c.title || "Сортировать")}">${c.t}${state.sort === c.k ? (state.dir > 0 ? " ↑" : " ↓") : ""}</th>`).join("")}</tr></thead>
-    <tbody>${sorted.slice(0, lim).map((r, i) => `<tr class="${onRow ? "click" : ""}" data-i="${i}" ${onRow ? 'tabindex="0"' : ""}>${cols.map(c => `<td class="${c.r ? "r" : ""} ${c.cls || ""}${c.t ? "" : " nol"}" data-l="${esc(stripTags(c.t))}">${c.h ? c.h(r) : esc(r[c.k] ?? "—")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <tbody>${sorted.slice(0, lim).map((r, i) => { const key = opts.key ? opts.key(r) : (r.id ?? r.offer_id ?? r.nft_id ?? r.slug); return `<tr class="${onRow ? "click" : ""}" data-i="${i}"${key != null ? ` data-key="${esc(key)}"` : ""} ${onRow ? 'tabindex="0"' : ""}>${cols.map(c => `<td class="${c.r ? "r" : ""} ${c.cls || ""}${c.t ? "" : " nol"}" data-l="${esc(stripTags(c.t))}">${c.h ? c.h(r) : esc(r[c.k] ?? "—")}</td>`).join("")}</tr>`; }).join("")}</tbody></table></div>
     <div class="pager"><span>${sorted.length > lim ? `Показано ${lim} из ${sorted.length}` : `Всего: ${sorted.length}`}</span>${sorted.length > lim ? `<button class="btn sm" data-more>Показать ещё</button>` : ""}</div>`;
-  $$("th", el).forEach(th => th.onclick = () => { const k = th.dataset.k; state.dir = state.sort === k ? -state.dir : -1; state.sort = k; table(el, opts); });
-  const more = $("[data-more]", el); if (more) more.onclick = () => { state.limit = lim + pageSize; table(el, opts); };
+  $$("th", el).forEach(th => th.onclick = () => { const k = th.dataset.k; state.dir = state.sort === k ? -state.dir : -1; state.sort = k; flip(el, () => table(el, opts)); });
+  const more = $("[data-more]", el); if (more) more.onclick = () => { state.limit = lim + pageSize; flip(el, () => table(el, opts)); };
   if (onRow) $$("tbody tr", el).forEach(tr => {
     tr.onclick = e => { if (e.target.closest("a,button")) return; onRow(sorted[+tr.dataset.i]); };
     tr.onkeydown = e => { if (e.key === "Enter") onRow(sorted[+tr.dataset.i]); };
@@ -319,7 +507,8 @@ function table(el, opts) {
 }
 /* богатые строки (телефон): картинка, имя, справа деньги, под ними - мини-шкала */
 function rrow(x, {i, attr = "i", right = "", rail = "", sub, title, backdrop, photo, slug} = {}) {
-  return `<div class="rrow${x.gone ? " gone" : ""}" data-${attr}="${i}" role="button" tabindex="0">${thumb(slug ?? x.slug, backdrop ?? x.backdrop, photo ?? x.photo)}
+  const key = x.id ?? x.offer_id ?? x.slug;
+  return `<div class="rrow${x.gone ? " gone" : ""}" data-${attr}="${i}"${key != null ? ` data-key="${esc(key)}"` : ""} role="button" tabindex="0">${thumb(slug ?? x.slug, backdrop ?? x.backdrop, photo ?? x.photo)}
     <div style="min-width:0"><div class="t">${title ?? giftName(x.collection, x.number)}</div><div class="s">${sub ?? esc(giftSub(x))}</div></div>
     <div class="r">${right}</div>${rail ? `<div class="mrail-w">${rail}</div>` : ""}</div>`;
 }
@@ -618,7 +807,7 @@ async function pageDashboard(el) {
             right: `<b class="${pnlCls(t.net_profit)}">${money(t.net_profit, {sign: true})}</b><small>ROI ${pct(t.roi, 1)} · ${dur(t.duration)}</small>`})).join("")}</div></div>`
           : `<div class="card">${empty("Продаж пока не было")}</div>`}</div>
     </section>`;
-  wireSeg(el, "d-per", v => { fs.per = v; render({quiet: true}); });
+  wireSeg(el, "d-per", v => { fs.per = v; render({quiet: true, why: "user"}); });
   wireSeg(el, "d-fw", v => { fs.fw = v; $("#d-fun", el).innerHTML = miniFunnel(st.funnel, v); });
   const sp = $("[data-spot]", el); if (sp) sp.onclick = e => { if (!e.target.closest("a")) openLot(best); };
   wireRows(el, "dl", deals, openLot);
@@ -723,14 +912,15 @@ async function pageLive(el) {
         rail: fairRail(x, {mini: true})})).join("")}</div></div>${moreBtn}`;
     }
     wireRows(box, "li", shown, openLot);
-    const mb = $("#lv-more", box); if (mb) mb.onclick = () => { fs.limit += 30; draw(); };
+    const mb = $("#lv-more", box); if (mb) mb.onclick = () => { fs.limit += 30; flip(box, draw); };
   };
-  $("#lv-q", el).oninput = e => { fs.q = e.target.value; fs.limit = 30; draw(); };
-  wireSeg(el, "lv-min", v => { fs.min = +v; fs.limit = 30; draw(); });
+  const box0 = $("#lv-list", el);
+  $("#lv-q", el).oninput = e => { fs.q = e.target.value; fs.limit = 30; flip(box0, draw); };
+  wireSeg(el, "lv-min", v => { fs.min = +v; fs.limit = 30; flip(box0, draw); });
   wireSeg(el, "lv-view", v => { fs.view = v; store.set("lv-view", v); draw(); });
   $("#lv-list", el).addEventListener("click", e => { if (e.target.closest("th")) $("#lv-sort", el).value = lsortSel(fs); });
-  $("#lv-sort", el).onchange = e => { fs.sort = e.target.value; fs.dir = fs.sort === "price" ? 1 : -1; draw(); };
-  $("#lv-gone", el).onchange = e => { fs.hideGone = e.target.checked; fs.limit = 30; draw(); };
+  $("#lv-sort", el).onchange = e => { fs.sort = e.target.value; fs.dir = fs.sort === "price" ? 1 : -1; flip(box0, draw); };
+  $("#lv-gone", el).onchange = e => { fs.hideGone = e.target.checked; fs.limit = 30; flip(box0, draw); };
   draw();
   wireMore(el, {
     "lv-almost": body => {
@@ -762,7 +952,7 @@ async function pageLive(el) {
 function lotCard(x, i) {
   const cls = x.val?.cls && x.val.cls !== "?" ? x.val.cls : null, liq = x.liq || {};
   const inner = `<span class="badge tl ${x.pct > 0 ? "pos" : ""}">${pct(x.pct, x.pct >= 10 ? 0 : 1)}</span>${cls ? `<span class="stamp ${cls}" title="${esc("класс " + cls + (x.val.why ? ": " + x.val.why : ""))}">${cls}</span>` : ""}${x.gone ? `<span class="soldmark">ПРОДАН</span>` : ""}${x.mono ? `<span class="badge bl">монохром</span>` : ""}`;
-  return `<article class="lot ${x.gone ? "gone" : ""}" data-li="${i}" tabindex="0" role="button" aria-label="${esc(giftTitle(x))}">
+  return `<article class="lot ${x.gone ? "gone" : ""}" data-li="${i}"${x.id != null ? ` data-key="${esc(x.id)}"` : ""} tabindex="0" role="button" aria-label="${esc(giftTitle(x))}">
     ${art(x.slug, x.backdrop, {inner, photo: x.photo})}
     <div><div class="nm">${giftName(x.collection, x.number)}</div><div class="md">${esc(giftSub(x))}</div>
       <div class="price"><b>${money(x.price)}</b><span class="g ${pnlCls(x.profit)}">${money(x.profit, {sign: true})}</span></div>
@@ -1019,8 +1209,8 @@ async function pagePortfolio(el) {
       wireRows(box, "pt", sorted, t => openTrade(t, d.offers));
     }
   };
-  $("#pf-q", el).oninput = e => { fs.q = e.target.value; draw(); };
-  wireSeg(el, "pf-s", v => { fs.status = v; draw(); });
+  $("#pf-q", el).oninput = e => { fs.q = e.target.value; flip(el, draw); };
+  wireSeg(el, "pf-s", v => { fs.status = v; flip(el, draw); });
   draw();
   wireOffers($("#pf-off", el), off);
 }
@@ -1083,7 +1273,7 @@ async function pageTrades(el) {
     }
   };
   wireSeg(el, "tr-k", v => { fs.kind = v; draw(); });
-  wireSeg(el, "tr-p", v => { fs.period = v; render({quiet: true}); });
+  wireSeg(el, "tr-p", v => { fs.period = v; render({quiet: true, why: "user"}); });
   $("#tr-col", el).onchange = e => { fs.col = e.target.value; draw(); };
   $("#tr-csv", el).onclick = () => exportCSV(filtered());
   draw();
@@ -1357,7 +1547,7 @@ async function pageSettings(el) {
     </section>`;
   if (!rate()) { const b = $('#st-ccy [data-k="USD"]', el); if (b) { b.disabled = true; b.title = "курс недоступен"; } }
   wireSeg(el, "st-ccy", v => setCcy(v));
-  wireSeg(el, "st-theme", v => applyTheme(v, true));
+  wireSeg(el, "st-theme", v => applyTheme(v, true, $("#st-theme button.on")));
   if (STATIC) $("#st-lock", el).onclick = lockSite;
   $("#st-ref", el).onchange = e => { store.set("refresh2", +e.target.value); setupRefresh(); toast("Сохранено"); };
   wireMore(el, {
@@ -1424,10 +1614,16 @@ async function pageSettings(el) {
 let SHEET_SEQ = 0;   // растёт при каждом открытии/закрытии: поздний ответ старого листа отбрасывается
 const sheetOpen = () => $("#sheet").classList.contains("open");
 function openSheet(html) {
-  const sh = $("#sheet");
+  const sh = $("#sheet"), first = !sheetOpen();
   destroySheetCharts();
   sh.innerHTML = `<div class="grab" aria-hidden="true"></div>${html}`;
   sh.style.transform = ""; sh.scrollTop = 0;
+  if (MOTION) {
+    if (first) {   // первое открытие: картина и блоки по очереди (не больше 5)
+      const a = $(".sh-art .art", sh); if (a) a.animate({opacity: [0, 1], transform: ["scale(.96)", "none"]}, {duration: 440, easing: ease("ease-out"), fill: "backwards"});
+      $$(".sh-b > *", sh).slice(0, 5).forEach((e, i) => e.animate({opacity: [0, 1], transform: ["translateY(10px)", "none"]}, {duration: 360, delay: 80 + i * 40, easing: ease("ease-out"), fill: "backwards"}));
+    } else { const b = $(".sh-b", sh); if (b) b.animate({opacity: [0, 1]}, {duration: 200, easing: ease("ease-out")}); }   // догрузка внутри открытого листа
+  }
   sh.classList.add("open"); $("#sheet-bg").classList.add("open"); sh.setAttribute("aria-hidden", "false");
   document.body.classList.add("noscroll");
   $$("[data-close]", sh).forEach(b => b.onclick = () => closeSheet());
@@ -1436,28 +1632,57 @@ function openSheet(html) {
 function closeSheet({fromRoute = false} = {}) {
   SHEET_SEQ++;
   const sh = $("#sheet"), was = sh.classList.contains("open");
-  sh.classList.remove("open", "drag"); sh.style.transform = ""; $("#sheet-bg").classList.remove("open"); sh.setAttribute("aria-hidden", "true");
+  sh.classList.remove("open", "drag"); sh.style.transform = ""; $("#sheet-bg").classList.remove("open"); $("#sheet-bg").style.opacity = ""; sh.setAttribute("aria-hidden", "true");
   document.body.classList.remove("noscroll");
   destroySheetCharts();
   if (was && !fromRoute) clearDeep();
 }
 /* тянуть вниз за ручку/шапку (или за содержимое, когда оно прокручено к началу) */
+/* лист идёт за пальцем; вверх - резинка; фон светлеет вместе с листом; закрытие по расстоянию (30%) или по скорости броска */
 (function dragToClose() {
-  const sh = $("#sheet");
-  let y0 = null, dy = 0, fromBody = false;
+  const sh = $("#sheet"), bg = $("#sheet-bg");
+  let y0 = null, dy = 0, fromBody = false, live = false, H = 1, S = [];
   const narrow = () => innerWidth < 761;
-  const down = (y, body) => { if (!narrow() || (body && sh.scrollTop > 0)) return; y0 = y; dy = 0; fromBody = body; };
+  const rubber = d => d >= 0 ? d : -(1 - 1 / (-d * .55 / H + 1)) * H * .15;
+  const down = (y, body) => {
+    if (!narrow() || !sheetOpen() || (body && sh.scrollTop > 0)) return;
+    y0 = y; dy = 0; fromBody = body; live = false; H = sh.offsetHeight || 1; S = [{y, t: performance.now()}];
+  };
   const move = (y, e) => {
     if (y0 == null) return;
-    dy = Math.max(0, y - y0);
-    if (fromBody && dy < 8) return;
+    const raw = y - y0;
+    if (fromBody && !live) { if (raw < -4) { y0 = null; return; } if (raw < 8) return; }   // палец вверх по содержимому - это прокрутка
+    live = true;
     if (e && e.cancelable) e.preventDefault();
+    const t = performance.now(); S.push({y, t}); while (S.length > 2 && t - S[0].t > 100) S.shift();
+    dy = rubber(raw);
     sh.classList.add("drag"); sh.style.transform = `translateY(${dy}px)`;
+    bg.style.transition = "none"; bg.style.opacity = String(1 - Math.min(1, Math.max(0, dy / H)) * .9);
   };
   const up = () => {
     if (y0 == null) return;
-    y0 = null; sh.classList.remove("drag");
-    if (dy > 110) closeSheet(); else sh.style.transform = "";
+    y0 = null;
+    if (!live) return;
+    live = false;
+    const a = S[0], b = S[S.length - 1], v = b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0;   // px/мс, вниз > 0
+    const dismiss = dy > H * .3 || (v > .55 && dy > 24);
+    bg.style.transition = "";
+    if (!MOTION) { sh.classList.remove("drag"); sh.style.transform = ""; bg.style.opacity = ""; if (dismiss) closeSheet(); return; }
+    if (dismiss) {
+      const dur = Math.round(Math.max(160, Math.min(360, v > 0 ? (H * 1.05 - dy) / v : 360)));
+      bg.style.transition = `opacity ${dur}ms`; bg.style.opacity = "0";
+      sh.style.transition = "none";   // CSS-переход не должен повторить закрытие поверх анимации
+      const an = sh.animate([{transform: `translateY(${dy}px)`}, {transform: "translateY(105%)"}], {duration: dur, easing: ease("ease-out"), fill: "forwards"});
+      an.finished.then(() => {
+        closeSheet(); bg.style.transition = "";
+        requestAnimationFrame(() => { an.cancel(); requestAnimationFrame(() => { sh.style.transition = ""; }); });
+      }, () => {});
+    } else {
+      sh.style.transition = "none";
+      const an = sh.animate([{transform: `translateY(${dy}px)`}, {transform: "translateY(0)"}], {duration: 380, easing: ease("spring")});
+      sh.classList.remove("drag"); sh.style.transform = ""; bg.style.opacity = "";
+      an.finished.then(() => { sh.style.transition = ""; }, () => { sh.style.transition = ""; });
+    }
   };
   sh.addEventListener("touchstart", e => down(e.touches[0].clientY, !e.target.closest(".grab,.sh-head")), {passive: true});
   sh.addEventListener("touchmove", e => move(e.touches[0].clientY, e), {passive: false});
@@ -1778,27 +2003,50 @@ async function openDeep(kind, id) {
 
 /* Каждый показ страницы рисуется в свой контейнер: запоздавший ответ старой страницы пишет в отсоединённый
    узел и не затирает новую. При повторном показе той же страницы (автообновление) прокрутка сохраняется, анимации нет. */
-let RENDER_SEQ = 0, SHOWN = null, STICKY = false;
-async function render({quiet = false} = {}) {
+/* why: nav (переход), refresh (автообновление: двигаются только изменившиеся числа), user (период/фильтр),
+   ccy (валюта), theme (внутри View Transition), resize. */
+let RENDER_SEQ = 0, SHOWN = null, STICKY = false, LAST_RENDER = 0;
+const loadingPage = () => `<div class="skel" style="height:220px"></div><div class="skel" style="height:300px;margin-top:14px"></div>`;
+async function render({quiet = false, why} = {}) {
+  why = why || (quiet ? "refresh" : "nav");
   const p = current(), meta = PAGES.find(x => x.id === p), seq = ++RENDER_SEQ;
   const page = $("#page"), same = SHOWN === p, y = scrollY;
+  const dir = SHOWN ? Math.sign(PAGES.findIndex(x => x.id === p) - PAGES.findIndex(x => x.id === SHOWN)) : 0;
   SHOWN = p;
   $$("#nav a").forEach(a => { a.classList.toggle("on", a.dataset.p === p); if (a.dataset.p === p) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  navInd(!same);
   document.title = meta.t + " · Gift Gallery";
   if (same) page.style.minHeight = page.offsetHeight + "px";   // пока грузится, высота не схлопывается
+  const snap = same && MOTION && why !== "theme" && why !== "resize" ? motionSnap(page) : null;
+  const imgs = same ? keepImgs(page) : null;
   destroyCharts();
   const box = document.createElement("div");
+  /* уже были на этой странице и данные в кеше - рисуем из кеша сразу, свежие подтянутся тихо */
+  const prev = USED[p], warm = !same && !!prev && prev.size > 0 && [...prev].every(k => cache[k]);
+  const stale = warm && [...prev].some(k => Date.now() - cache[k].t > 4000);
+  if (quiet) ANIM_UNTIL = 0;
   if (!same) {
     USED[p] = new Set();
-    if (!quiet && MOTION) { box.className = "enter"; ANIM_UNTIL = Date.now() + 1500; setTimeout(() => box.classList.remove("enter"), 1500); }
+    if (!quiet && MOTION) {
+      box.className = "enter"; ANIM_UNTIL = Date.now() + 1200; setTimeout(() => box.classList.remove("enter"), 1200);
+      box.style.setProperty("--dx", dir * 14 + "px"); box.style.setProperty("--dy", dir ? "0px" : "8px");
+    }
   }
-  box.innerHTML = loading();
+  box.innerHTML = same ? loading() : loadingPage();
   page.replaceChildren(box);
   if (!same) scrollTo(0, 0);
-  STICKY = quiet;   // тихая перерисовка (валюта, период, тема) берёт данные из кеша
+  STICKY = quiet || warm;   // тихая перерисовка (валюта, период, тема) и тёплый переход берут данные из кеша
   try { await RENDER[p](box); }
   catch (e) { if (seq === RENDER_SEQ) box.innerHTML = `<div class="card">${stateBox("error", "Не удалось загрузить данные", esc(e.message))}</div>`; }
-  finally { if (seq === RENDER_SEQ) { STICKY = false; page.style.minHeight = ""; if (same) scrollTo(0, y); } }
+  finally {
+    if (seq === RENDER_SEQ) {
+      STICKY = false; page.style.minHeight = ""; LAST_RENDER = Date.now();
+      reuseImgs(box, imgs);
+      if (same) { scrollTo(0, y); TILT.retarget(); }
+      motionPlay(box, snap, why);
+      if (stale) setTimeout(() => { if (current() === p && SHOWN === p) softRefresh(); }, 450);   // после входа, чтобы не оборвать анимацию
+    }
+  }
 }
 function nav() {
   $("#nav").innerHTML = PAGES.map((p, i) => `<a href="#/${p.id}" data-p="${p.id}" title="${p.t} (${i + 1})">${ic(p.icon)}<sup>0${i + 1}</sup><span>${p.t}</span>${p.id === "live" ? '<b class="bdg" id="live-bdg" hidden></b>' : ""}</a>`).join("");
@@ -1816,7 +2064,8 @@ async function loadMeta(fresh) {
     const al = (m.alerts || []).filter(a => a.level !== "info");
     $("#alerts").innerHTML = al.map(a => banner(["bad", "error", "critical"].includes(a.level) ? "bad" : "warn", esc(a.text))).join("");
     const n = (lv?.deals || []).filter(x => !x.gone).length, b = $("#live-bdg");
-    if (b) { b.hidden = !n; b.textContent = n > 99 ? "99+" : n; b.title = `${n} ${plural(n, "лот", "лота", "лотов")} дешевле реальных продаж`; }
+    if (b) { const was = b.hidden ? 0 : parseInt(b.textContent) || 0; b.hidden = !n; b.textContent = n > 99 ? "99+" : n;
+      if (MOTION && n > was && was > 0) { b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); } b.title = `${n} ${plural(n, "лот", "лота", "лотов")} дешевле реальных продаж`; }
   } catch (e) {
     $("#pulse").innerHTML = `<span class="dot bad"></span><span class="t">${STATIC ? esc(e.message) : "нет связи с server.py"}</span>`;
   }
@@ -1826,16 +2075,28 @@ async function loadMeta(fresh) {
 function drawCcy() {
   $("#ccy").innerHTML = ["USD", "TON"].map(c => `<button type="button" data-k="${c}" class="${CCY === c ? "on" : ""}" ${c === "USD" && !rate() ? 'disabled title="курс недоступен"' : `title="Показывать в ${c} (C)"`}>${c === "USD" ? "$" : "TON"}</button>`).join("");
   $$("#ccy button").forEach(b => b.onclick = () => setCcy(b.dataset.k));
+  segInd($("#ccy"));
 }
-function setCcy(c) { if (c === "USD" && !rate()) return; CCY = c; store.set("ccy", c); drawCcy(); render({quiet: true}); }
+function setCcy(c) { if (c === "USD" && !rate()) return; CCY = c; store.set("ccy", c); drawCcy(); render({quiet: true, why: "ccy"}); }
 const THEMES = ["auto", "dark", "light"], THEME_NAME = {auto: "как в системе", dark: "тёмная", light: "светлая"};
-function applyTheme(t, redraw) {
-  if (!THEMES.includes(t)) t = "auto";
+function setTheme(t) {
   if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
   store.set("theme", t);
   $("#theme").innerHTML = ic(t === "dark" ? "moon" : t === "light" ? "sun" : "auto");
   $("#theme").title = "Тема: " + THEME_NAME[t] + " (T)";
-  if (redraw) { render({quiet: true}); toast("Тема: " + THEME_NAME[t]); }
+}
+/* смена темы: новый вид раскрывается кругом из кнопки. Перерисовка (цвета графиков) - внутри перехода, из кеша. */
+function applyTheme(t, redraw, from) {
+  if (!THEMES.includes(t)) t = "auto";
+  if (!redraw) { setTheme(t); return; }
+  if (!document.startViewTransition || !MOTION) { setTheme(t); render({quiet: true, why: "theme"}); toast("Тема: " + THEME_NAME[t]); return; }
+  const r = (from && from.isConnected ? from : $("#theme")).getBoundingClientRect();
+  const x = r.width ? r.left + r.width / 2 : innerWidth - 40, y = r.width ? r.top + r.height / 2 : 30;
+  const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const vt = document.startViewTransition(async () => { setTheme(t); await render({quiet: true, why: "theme"}); });
+  vt.ready.then(() => document.documentElement.animate({clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`]},
+    {duration: 520, easing: ease("ease-inout"), pseudoElement: "::view-transition-new(root)"}), () => {});
+  vt.finished.then(() => toast("Тема: " + THEME_NAME[t]), () => {});
 }
 let timer = null, REFRESHING = false;
 /* незаметное автообновление: свежие данные скачиваются в фоне, страница остаётся как есть;
@@ -1847,11 +2108,14 @@ async function softRefresh() {
     const p = current(), paths = [...(USED[p] || [])];
     const got = await Promise.all(paths.map(x => fetchApi(x).then(d => [x, d], () => null)));
     if (p !== current() || sheetOpen()) return;   // пока качали, ушли со страницы или открыли лист
+    const metaSig = () => JSON.stringify([{...(META || {}), now: 0}, SYS]);
+    const sig0 = metaSig();
     await loadMeta(true);
+    const changed = got.some(g => !g || !cache[g[0]] || !sameData(cache[g[0]].d, g[1])) || metaSig() !== sig0 || Date.now() - LAST_RENDER > 30000;
     resetData();
     const now = Date.now();
     for (const g of got) if (g) cache[g[0]] = {t: now, d: g[1]};
-    await render({quiet: true});
+    if (changed) await render({quiet: true, why: "refresh"});   // ничего не изменилось - страницу не трогаем вовсе
   } finally { REFRESHING = false; }
 }
 function setupRefresh() {
@@ -1862,15 +2126,24 @@ function setupRefresh() {
     softRefresh();
   }, sec * 1000);
 }
-async function manualRefresh() { resetData(); await loadMeta(true); await render({quiet: true}); toast("Данные обновлены"); }
+async function manualRefresh() {
+  const b = $("#refresh"); if (MOTION && b) { b.classList.remove("spin"); void b.offsetWidth; b.classList.add("spin"); }
+  resetData(); await loadMeta(true); await render({quiet: true, why: "refresh"}); toast("Данные обновлены");
+}
 
 (async function boot() {
   applyTheme(store.get("theme", "auto"), false);
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (store.get("theme", "auto") === "auto") render({quiet: true}); });
-  WIDE.addEventListener("change", () => render({quiet: true}));
+  $("#page").innerHTML = loadingPage();   // каркас сразу (виден, только если данные идут дольше 180 мс)
+  setAmbient(null);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (store.get("theme", "auto") === "auto") render({quiet: true, why: "resize"}); });
+  WIDE.addEventListener("change", () => render({quiet: true, why: "resize"}));
+  let rz = 0; addEventListener("resize", () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(placeAllInd); });
+  if (document.fonts) document.fonts.ready.then(placeAllInd);
+  $("#page").addEventListener("pointermove", e => TILT.move(e), {passive: true});
+  $("#page").addEventListener("pointerleave", () => TILT.leave());
   if (window.Chart) Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
   nav();
-  $("#theme").onclick = () => { const t = store.get("theme", "auto"); applyTheme(THEMES[(THEMES.indexOf(t) + 1) % 3], true); };
+  $("#theme").onclick = () => { const t = store.get("theme", "auto"); applyTheme(THEMES[(THEMES.indexOf(t) + 1) % 3], true, $("#theme")); };
   $("#refresh").innerHTML = ic("refresh");
   $("#refresh").onclick = manualRefresh;
   $("#sheet-bg").onclick = () => closeSheet();

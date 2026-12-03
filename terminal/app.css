@@ -67,13 +67,16 @@ h1, h2, h3, h4 { font-weight: 500; }
 .sub2 { font-size: 13px; color: var(--ink-2); line-height: 1.5; }
 .sub2 + .sub2 { margin-top: 6px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); display: inline-block; flex: none; vertical-align: 1px; }
-.dot.ok { background: var(--up); animation: beat 2.4s infinite; } .dot.bad { background: var(--down); } .dot.warn { background: var(--gold); }
-@keyframes beat { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--up) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+.dot.ok { background: var(--up); position: relative; } .dot.bad { background: var(--down); } .dot.warn { background: var(--gold); }
 
 .ambient { position: absolute; top: 0; left: 0; right: 0; height: 1300px; z-index: -1; pointer-events: none; overflow: hidden;
   -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent); }
 .ambient i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; filter: blur(90px); opacity: var(--amb-op);
-  background: radial-gradient(circle, var(--amb) 0%, transparent 62%); transition: background 1.2s; }
+  }
+.ambient i::before, .ambient i::after { content: ""; position: absolute; inset: 0; border-radius: inherit; transition: opacity 1.2s var(--ease-inout); }
+.ambient i::before { background: radial-gradient(circle, var(--amb-a, var(--amb)) 0%, transparent 62%); }
+.ambient i::after { background: radial-gradient(circle, var(--amb-b, var(--amb)) 0%, transparent 62%); opacity: 0; }
+.ambient.flip i::before { opacity: 0; } .ambient.flip i::after { opacity: 1; }
 .ambient i:first-child { top: -40vmax; right: -24vmax; animation: drift 28s ease-in-out infinite alternate; }
 .ambient i:last-child { top: 260px; left: -44vmax; opacity: calc(var(--amb-op) * .45); animation: drift 36s ease-in-out infinite alternate-reverse; }
 @keyframes drift { to { transform: translate(-5vmax, 4vmax) scale(1.06); } }
@@ -107,10 +110,10 @@ h1, h2, h3, h4 { font-weight: 500; }
 
 /* ============================== страница ============================== */
 .page { max-width: 1360px; margin: 0 auto; padding: 26px 36px 90px; }
-.enter > * { animation: rise .6s cubic-bezier(.2, .7, .2, 1) both; }
-.enter > *:nth-child(2) { animation-delay: .05s; } .enter > *:nth-child(3) { animation-delay: .1s; }
-.enter > *:nth-child(4) { animation-delay: .15s; } .enter > *:nth-child(n+5) { animation-delay: .2s; }
-@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+.enter > * { animation: rise var(--d-enter) var(--ease-out) both; }
+.enter > *:nth-child(2) { animation-delay: calc(var(--stagger) * 1); } .enter > *:nth-child(3) { animation-delay: calc(var(--stagger) * 2); }
+.enter > *:nth-child(n+4) { animation-delay: calc(var(--stagger) * 3); }
+@keyframes rise { from { opacity: 0; translate: var(--dx, 0px) var(--dy, 8px); } }
 .masthead { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-bottom: 22px; }
 .masthead h1 { margin: 4px 0 0; font: 500 clamp(40px, 5.4vw, 68px)/.92 var(--serif); letter-spacing: -.02em; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -160,7 +163,7 @@ h1, h2, h3, h4 { font-weight: 500; }
 .meter .t b { color: var(--ink); font-weight: 600; }
 .bar { height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; }
 .bar span { display: block; height: 100%; border-radius: inherit; background: var(--ink); transform-origin: left; }
-.enter .bar span { animation: grow 1s .25s cubic-bezier(.2, .7, .2, 1) both; }
+.enter :is(.bar, .gauge, .mb, .fn-bar) span, .enter .fstep .track span, .enter .minifun i { animation: grow var(--d-xl) .12s var(--ease-out) both; transform-origin: left; }
 .bar span.hi { background: var(--gold); } .bar span.full { background: var(--down); }
 @keyframes grow { from { transform: scaleX(0); } }
 .gauge { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 7px; }
@@ -188,7 +191,7 @@ h1, h2, h3, h4 { font-weight: 500; }
 .art.noimg .ph { display: grid; } .art.noimg .pic { display: none; }
 .art::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
   background: radial-gradient(circle at var(--mx, 30%) var(--my, 0%), rgba(255,255,255,.2), transparent 45%); opacity: 0; transition: opacity .3s; }
-.tilt:hover .art::after { opacity: 1; }
+:is(.lot, .spot, .piece):hover .art::after { opacity: 1; }
 .thumb { width: 44px; border-radius: 11px; flex: none; }
 .thumb::before { filter: blur(10px); inset: 20% 10% -10%; opacity: calc(var(--glow) * .6); }
 .thumb .ph svg { width: 50%; height: 50%; }
@@ -399,15 +402,17 @@ details.more > summary .dim { font: 400 13.5px var(--sans); }
 .state .ic { width: 26px; height: 26px; color: var(--ink-3); }
 .state b { font: 500 24px/1.15 var(--serif); color: var(--ink); }
 .state.err .ic { color: var(--down); }
-.skel { height: 360px; border-radius: var(--r); background: linear-gradient(100deg, var(--line) 30%, var(--line-2) 50%, var(--line) 70%); background-size: 300% 100%; animation: sh 1.4s infinite linear; }
-@keyframes sh { to { background-position: -150% 0; } }
+.skel { position: relative; overflow: hidden; height: 360px; border-radius: var(--r); background: var(--line); animation: fade .2s .18s both; }
+.skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, var(--line) 50%, transparent 80%); transform: translateX(-100%); animation: sh 1.4s .18s infinite linear; }
+@keyframes sh { to { transform: translateX(100%); } }
+@keyframes fade { from { opacity: 0; } }
 
 /* ============================== листы ============================== */
-.sheet-bg { position: fixed; inset: 0; background: rgba(8, 6, 4, .45); backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: opacity .3s; z-index: 50; }
+.sheet-bg { position: fixed; inset: 0; background: rgba(8, 6, 4, .45); backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: opacity var(--d-m) var(--ease-out); z-index: 50; }
 .sheet-bg.open { opacity: 1; pointer-events: auto; }
 .sheet { position: fixed; top: 10px; right: 10px; bottom: 10px; width: min(600px, calc(100vw - 20px)); z-index: 51; background: var(--bg); border-radius: 26px; overflow-y: auto; overflow-x: hidden;
-  transform: translateX(110%); transition: transform .45s cubic-bezier(.2, .8, .2, 1); box-shadow: 0 40px 120px -20px rgba(0,0,0,.6); border: 1px solid var(--line); overscroll-behavior: contain; }
-.sheet.open { transform: none; }
+  transform: translateX(110%); transition: transform var(--d-s2) var(--ease-in); box-shadow: 0 40px 120px -20px rgba(0,0,0,.6); border: 1px solid var(--line); overscroll-behavior: contain; }
+.sheet.open { transform: none; transition-duration: var(--d-l); transition-timing-function: var(--ease-sheet); }
 .sheet.drag { transition: none; }
 .grab { display: none; }
 .sh-head { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 14px 18px; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
@@ -442,8 +447,8 @@ details.more > summary .dim { font: 400 13.5px var(--sans); }
 .lock-err { color: var(--down); font-size: 13.5px; min-height: 1em; }
 .lock-card .btn { height: 48px; }
 
-.toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 30px); opacity: 0; transition: .3s; background: var(--btn); color: var(--btn-ink); padding: 11px 18px; border-radius: 999px; font-weight: 600; font-size: 14px; z-index: 210; pointer-events: none; max-width: calc(100vw - 32px); }
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 10px) scale(.96); opacity: 0; transition: transform var(--d-s) var(--ease-in), opacity var(--d-s) var(--ease-in); background: var(--btn); color: var(--btn-ink); padding: 11px 18px; border-radius: 999px; font-weight: 600; font-size: 14px; z-index: 210; pointer-events: none; max-width: calc(100vw - 32px); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); transition: transform var(--d-m) var(--spring), opacity var(--d-s) var(--ease-out); }
 .only-m { display: none; }
 
 
@@ -592,4 +597,125 @@ button.room:hover { transform: translateY(-2px); border-color: var(--line-2); }
   .masthead > .seg { margin-bottom: 0; }
   .kv { grid-template-columns: minmax(96px, 42%) minmax(0, 1fr); column-gap: 12px; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+
+/* ============================== движение (MOTION_SPEC.md) ==============================
+   Анимируются только transform и opacity. Появление - только при переходе на страницу (.enter);
+   автообновление двигает лишь изменившиеся числа. «Уменьшить движение» сводит всё к мгновенному. */
+:root {
+  --d-press: 90ms; --d-xs: 140ms; --d-s: 220ms; --d-s2: 260ms; --d-m: 320ms; --d-l: 440ms; --d-xl: 700ms;
+  --d-enter: 220ms; --stagger: 24ms;
+  --ease-out: cubic-bezier(.22, 1, .36, 1); --ease-in: cubic-bezier(.5, 0, .75, 0); --ease-inout: cubic-bezier(.65, 0, .35, 1);
+  --ease-sheet: cubic-bezier(.32, .72, 0, 1);
+  --spring: cubic-bezier(.34, 1.36, .64, 1); --spring-pop: cubic-bezier(.34, 1.56, .64, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(0, .051, .167, .311, .457, .59, .705, .797, .869, .922, .96, .985, 1.001, 1.01, 1.014, 1.015, 1.014, 1.013, 1.01, 1.008, 1);
+    --spring-pop: linear(0, .053, .181, .346, .519, .68, .817, .926, 1.005, 1.056, 1.084, 1.094, 1.092, 1.081, 1.066, 1.05, 1.034, 1.02, 1.009, 1.001, 1);
+  }
+}
+
+/* «бот работает»: кольцо на своём слое вместо box-shadow (шапка с размытием больше не перерисовывается каждый кадр) */
+.dot.ok::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--up); opacity: 0; animation: ping 2.4s var(--ease-out) infinite; }
+@keyframes ping { 0% { transform: scale(1); opacity: .5; } 70%, 100% { transform: scale(2.6); opacity: 0; } }
+
+/* галереи внутри входящей страницы: первые 8 плиток по очереди, остальные вместе с 8-й */
+.enter :is(.gallery, .pieces, .rooms) > * { animation: pop var(--d-m) var(--ease-out) both; animation-delay: calc(var(--stagger) * 3); }
+.enter :is(.gallery, .pieces, .rooms) > :nth-child(-n+8) { animation-delay: calc(var(--stagger) * (var(--n, 0) + 2)); }
+.enter :is(.gallery, .pieces, .rooms) > :nth-child(1) { --n: 0; } .enter :is(.gallery, .pieces, .rooms) > :nth-child(2) { --n: 1; }
+.enter :is(.gallery, .pieces, .rooms) > :nth-child(3) { --n: 2; } .enter :is(.gallery, .pieces, .rooms) > :nth-child(4) { --n: 3; }
+.enter :is(.gallery, .pieces, .rooms) > :nth-child(5) { --n: 4; } .enter :is(.gallery, .pieces, .rooms) > :nth-child(6) { --n: 5; }
+.enter :is(.gallery, .pieces, .rooms) > :nth-child(7) { --n: 6; } .enter :is(.gallery, .pieces, .rooms) > :nth-child(8) { --n: 7; }
+@keyframes pop { from { opacity: 0; scale: .97; } }
+
+/* прожектор: картина выплывает, свечение раскрывается (только при переходе) */
+.enter .spot .art { animation: hero var(--d-xl) var(--ease-out) both; }
+.enter .spot::before { animation: bloom 900ms 120ms var(--ease-out) both; }
+@keyframes hero { from { opacity: 0; scale: .94; } }
+@keyframes bloom { from { opacity: 0; } }
+.spot .art { transition: transform .45s var(--ease-out); transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
+.spot-swap .art { animation: swap var(--d-m) var(--ease-out) both; }
+@keyframes swap { from { opacity: 0; scale: .98; } }
+
+/* кривая прибыли: прорисовка слева направо один раз, затем точка */
+.enter .pchart { animation: reveal 900ms var(--ease-inout) both; }
+@keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.enter .pdot { animation: dotpop var(--d-l) 850ms var(--spring-pop) both; }
+@keyframes dotpop { from { scale: 0; } }
+.enter .hits { animation: reveal 600ms .1s var(--ease-out) both; }
+.enter .ring .fg { animation: fade var(--d-l) .1s var(--ease-out) both; }
+
+/* плитки подарков: подъём, свечение, наклон за указателем (только мышь) */
+.art::before { transition: opacity var(--d-m) var(--ease-out); }
+.lot .art, .piece .art { transition: transform .45s var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  :is(.lot, .piece, .spot):hover .art::before { opacity: calc(var(--glow) * 1.5); }
+  .piece:hover .art { transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-4px); }
+  .lot:hover .art { transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-4px); }
+  :is(.lot, .piece, .spot):hover .art { will-change: transform; }
+}
+.lot:active .art, .piece:active .art { scale: .975; transition: scale var(--d-press) var(--ease-out); }
+.lot .art, .piece .art, .spot .art { transition: transform .45s var(--ease-out), scale var(--d-m) var(--spring); }
+/* F7: бейджи с размытием фона не двигать вместе с плиткой на телефоне и во время перестановки */
+@media (hover: none) { .badge, .stamp, .art .ring { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: rgba(12, 10, 8, .72); } }
+.flipping :is(.badge, .stamp, .ring) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* нажатие и наведение: только цвет/прозрачность/transform, без transition: all */
+.btn, .icon-btn, .seg button, .link, .chip, .tag, button.room, .search, input, select { transition: color var(--d-xs) var(--ease-out), background-color var(--d-xs) var(--ease-out), border-color var(--d-xs) var(--ease-out), opacity var(--d-xs), translate var(--d-m) var(--spring), scale var(--d-m) var(--spring), transform var(--d-m) var(--spring); }
+.btn:hover { transform: none; translate: 0 -1px; }
+:is(.btn, .icon-btn, .seg button, button.room):active:not(:disabled) { scale: .96; transition-duration: var(--d-press); }
+.rrow, .tbl tr.click { position: relative; }
+.rrow::before { content: ""; position: absolute; inset: 0 -8px; border-radius: 12px; background: var(--ink); opacity: 0; pointer-events: none; transition: opacity var(--d-s) var(--ease-out); }
+.rrow:active::before { opacity: .05; transition-duration: var(--d-press); }
+.nav a { transition: color var(--d-xs) var(--ease-out), background-color var(--d-xs) var(--ease-out); }
+.icon-btn.spin .ic { animation: spin .6s var(--ease-inout); }
+@keyframes spin { to { rotate: 360deg; } }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; transition: outline-offset var(--d-xs) var(--ease-out); }
+details.more[open] > .more-b { animation: rise var(--d-m) var(--ease-out) both; }
+details.more > summary::before { transition: transform var(--d-s) var(--spring); }
+
+/* бегунок вкладок и переключателей: один элемент едет, текст лишь меняет цвет */
+.seg { position: relative; isolation: isolate; } .nav { isolation: isolate; }
+@media (min-width: 761px) { .nav { position: relative; } }   /* на телефоне .nav остаётся position: fixed */
+.nav a { z-index: 1; }
+.ind { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; border-radius: 999px; transform-origin: 0 0; }
+.nav > .ind { background: var(--btn); }
+.nav.has-ind a.on, .nav.has-ind a.on:hover { background: transparent; }
+.seg > .ind { background: var(--card); box-shadow: 0 2px 8px -4px rgba(0,0,0,.4); }
+.seg.has-ind button.on { background: transparent; box-shadow: none; }
+.seg button { position: relative; z-index: 1; }
+@media (max-width: 760px) { .nav > .ind { border-radius: 18px; } }
+
+/* изменившееся число: старое уезжает вверх, новое въезжает снизу; подсветка - только прозрачность */
+.tick { position: relative; isolation: isolate; }
+.tick-in { display: inline-block; }
+.tick-old { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; user-select: none; -webkit-user-select: none; white-space: nowrap; }
+.tick::after { content: ""; position: absolute; inset: -2px -6px; border-radius: 8px; z-index: -1; opacity: 0; pointer-events: none; background: var(--line); }
+.tick.t-up::after { background: var(--up-bg); } .tick.t-down::after { background: var(--down-bg); }
+.tick.t-on::after { animation: glow 1.2s var(--ease-out); }
+@keyframes glow { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+.bdg.pop { animation: bpop 380ms var(--spring-pop); }
+@keyframes bpop { 40% { scale: 1.25; } }
+
+/* экран пароля */
+.lock { animation: fade 600ms var(--ease-out) both; }
+.lock-card { animation: hero 520ms var(--ease-out) both; }
+.lock-art { animation: drop 600ms 80ms var(--spring-pop) both; }
+@keyframes drop { from { opacity: 0; translate: 0 -8px; } }
+.lock.shake .lock-card { animation: shake 360ms var(--ease-out); }
+@keyframes shake { 20% { translate: -8px 0; } 40% { translate: 7px 0; } 60% { translate: -5px 0; } 80% { translate: 3px 0; } }
+.lock.out { opacity: 0; scale: 1.02; transition: opacity var(--d-m) var(--ease-out), scale var(--d-m) var(--ease-out); pointer-events: none; }
+.lock-err:not(:empty) { animation: fade var(--d-s) both; }
+
+/* смена темы: круг из кнопки (View Transitions), остальное делает JS */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* «уменьшить движение»: всё мгновенно, остаются только короткие проявления */
+@media (prefers-reduced-motion: reduce) {
+  :root { --d-press: 0s; --d-xs: 0s; --d-s: 0s; --d-s2: 0s; --d-m: 0s; --d-l: 0s; --d-xl: 0s; --stagger: 0s; --d-enter: 120ms; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+  .enter > * { animation: fade 120ms linear both !important; }
+  .dot.ok::after, .skel::after { display: none; }
+  .sheet-bg, .toast { transition: opacity 120ms linear !important; }
+}
