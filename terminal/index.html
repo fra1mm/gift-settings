@@ -5,45 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Gift Terminal</title>
+<title>Gift Gallery</title>
+<meta name="color-scheme" content="light dark">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
-<link rel="stylesheet" href="theme-min.css">
-<link rel="stylesheet" href="lot-b.css">
-<link rel="stylesheet" href="motion.css">
-<script src="chart.umd.js"></script>
+<script>try{var t=JSON.parse(localStorage.getItem("gt-theme"));if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
-<div class="app">
-  <aside class="side">
-    <a class="brand" href="#/dashboard">
-      <img src="logo.svg" alt="" width="28" height="28">
-      <span>gift<b>terminal</b></span>
-    </a>
-    <nav id="nav"></nav>
-    <div class="side-status" id="side-status"></div>
-  </aside>
-  <main>
-    <header class="top">
-      <div>
-        <h1 id="page-title">Сводка</h1>
-        <div class="crumbs" id="page-sub"></div>
-      </div>
-      <div class="top-right">
-        <span class="live" id="live"></span>
-        <div class="seg" id="ccy"></div>
-        <button class="btn icon" id="refresh" title="Обновить данные"></button>
-      </div>
-    </header>
-    <div class="statusbar" id="statusbar"></div>
-    <div class="page" id="page"></div>
-  </main>
-</div>
-<div class="drawer-bg" id="drawer-bg"></div>
-<aside class="drawer" id="drawer" aria-hidden="true"></aside>
-<div class="toast" id="toast"></div>
+<div class="ambient" aria-hidden="true"><i></i><i></i></div>
+<header class="top">
+  <a class="brand" href="#/dashboard" aria-label="Gift Gallery"><img src="logo.svg" alt="" width="30" height="30"><span><em>gift</em>gallery</span></a>
+  <nav class="nav" id="nav" aria-label="Разделы"></nav>
+  <div class="top-r">
+    <span class="pulse" id="pulse"></span>
+    <div class="seg" id="ccy" role="group" aria-label="Валюта"></div>
+    <button class="icon-btn" id="theme" aria-label="Тема"></button>
+    <button class="icon-btn hide-m" id="refresh" aria-label="Обновить данные" title="Обновить (R)"></button>
+  </div>
+</header>
+<div class="alerts" id="alerts"></div>
+<main class="page" id="page"></main>
+<div class="sheet-bg" id="sheet-bg"></div>
+<aside class="sheet" id="sheet" aria-hidden="true" role="dialog" aria-modal="true"></aside>
+<div class="toast" id="toast" role="status"></div>
+<script src="chart.umd.js"></script>
 <script>window.GT_STATIC = "data.enc";</script>
 <script src="app.js"></script>
 </body>
