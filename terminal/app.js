@@ -50,9 +50,19 @@ const WIDE = matchMedia("(min-width: 1100px)");
 /* ============================== движение (MOTION_SPEC.md) ==============================
    Только transform/opacity. Появление - только при переходе (.enter). Автообновление двигает лишь изменившиеся числа.
    «Уменьшить движение» выключает и CSS (токены), и все анимации из JS (каждая проверяет MOTION). */
+/* Настройка «Анимации»: on (по умолчанию) / auto (как в системе) / off. index.html ставит html[data-motion] до отрисовки. */
 const RM = matchMedia("(prefers-reduced-motion: reduce)");
-let MOTION = !RM.matches;
-RM.addEventListener("change", e => { MOTION = !e.matches; if (!MOTION) document.getAnimations().forEach(a => { try { a.finish(); } catch (x) { a.cancel(); } }); });
+const motionPref = () => { const m = document.documentElement.dataset.motion; return m === "auto" || m === "off" ? m : "on"; };
+const calcMotion = () => motionPref() === "on" || (motionPref() === "auto" && !RM.matches);
+let MOTION = calcMotion();
+function syncMotion() { MOTION = calcMotion(); if (!MOTION) document.getAnimations().forEach(a => { try { a.finish(); } catch (x) { a.cancel(); } }); }
+RM.addEventListener("change", syncMotion);
+const MOTION_NAME = {on: "включены", auto: "как в системе", off: "выключены"};
+function setMotion(m) {
+  if (!MOTION_NAME[m]) m = "on";
+  document.documentElement.dataset.motion = m; store.set("motion", m); syncMotion();
+  toast("Анимации: " + MOTION_NAME[m]);
+}
 const EASE = {};
 const ease = n => EASE[n] || (EASE[n] = getComputedStyle(document.documentElement).getPropertyValue("--" + n).trim() || "ease-out");
 const inView = (r, pad = 0) => r.bottom > -pad && r.top < innerHeight + pad && r.width > 0;
@@ -136,7 +146,7 @@ function placeInd(host, on, prev, animate) {
   const p = {x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight};
   ind.style.width = p.w + "px"; ind.style.height = p.h + "px"; ind.style.transform = `translate(${p.x}px, ${p.y}px)`;
   if (MOTION && animate && prev && (prev.x !== p.x || prev.y !== p.y || prev.w !== p.w))
-    ind.animate([{transform: `translate(${prev.x}px, ${prev.y}px) scaleX(${prev.w / p.w})`}, {transform: `translate(${p.x}px, ${p.y}px)`}], {duration: 320, easing: ease("spring")});
+    ind.animate([{transform: `translate(${prev.x}px, ${prev.y}px) scaleX(${prev.w / p.w})`}, {transform: `translate(${p.x}px, ${p.y}px)`}], {duration: 440, easing: ease("spring")});
   return p;
 }
 function segInd(seg, animate = true) {
@@ -156,6 +166,7 @@ function placeAllInd() { navInd(false); $$(".seg").forEach(s => segInd(s, false)
 /* --- FLIP: перестановка при сортировке/фильтре (только по действию пользователя, не при автообновлении) --- */
 function flip(root, mutate) {
   if (!MOTION || !root) return mutate();
+  root.closest(".enter")?.classList.add("settled");
   const before = new Map();
   $$("[data-key]", root).forEach(e => { const r = e.getBoundingClientRect(); if (inView(r, 200)) before.set(e.dataset.key, r); });
   mutate();
@@ -172,6 +183,20 @@ function flip(root, mutate) {
   moved.slice(0, 24).forEach(([e, dx, dy]) => runs.push(e.animate({transform: [`translate(${dx}px, ${dy}px)`, "none"]}, {duration: 320, easing: ease("ease-inout")})));
   added.slice(0, 12).forEach(e => runs.push(e.animate({opacity: [0, 1], transform: ["scale(.97)", "none"]}, {duration: 220, easing: ease("ease-out")})));
   Promise.all(runs.map(a => a.finished.catch(() => {}))).then(() => root.classList.remove("flipping"));
+}
+
+/* --- блоки ниже первого экрана проявляются при прокрутке: один раз за визит страницы, не при автообновлении --- */
+let RV_IO = null;
+function revealBelow(box) {
+  if (RV_IO) { RV_IO.disconnect(); RV_IO = null; }
+  if (!MOTION || !box.classList.contains("enter") || !("IntersectionObserver" in window)) return;
+  const items = [];
+  for (const e of box.children) { if (e.matches(".home, .duo")) items.push(...e.children); else items.push(e); }
+  const below = items.filter(e => e.getBoundingClientRect().top > innerHeight * .92);
+  if (!below.length) return;
+  below.forEach(e => e.classList.add("rv"));
+  RV_IO = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add("rv-in"); RV_IO?.unobserve(x.target); } }), {rootMargin: "0px 0px -6% 0px"});
+  below.forEach(e => RV_IO.observe(e));
 }
 
 /* --- наклон плиток за указателем (только мышь), не чаще кадра --- */
@@ -1528,6 +1553,7 @@ async function pageSettings(el) {
       ${panel("Панель", `<div class="kv">
         <div class="k">Валюта</div><div class="v">${seg("st-ccy", [["USD", "USD"], ["TON", "TON"]], CCY)}</div>
         <div class="k">Тема</div><div class="v">${seg("st-theme", [["auto", "Авто"], ["dark", "Тёмная"], ["light", "Светлая"]], th)}</div>
+        <div class="k">Анимации</div><div class="v">${seg("st-motion", [["on", "Вкл"], ["auto", "Как в системе"], ["off", "Выкл"]], motionPref())}</div>
         <div class="k">Обновление</div><div class="v"><select id="st-ref" aria-label="Обновление">${[[0, "вручную"], [5, "каждые 5 с"], [10, "каждые 10 с"], [30, "каждые 30 с"], [60, "каждую минуту"]].map(([k, t]) => `<option value="${k}" ${refresh == k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
         <div class="k">Курс TON/USD</div><div class="v">${rate() ? "$" + num(rate(), 3) : '<span class="dim">недоступен</span>'}</div>
         <div class="k">Клавиши</div><div class="v keys"><kbd>1</kbd>–<kbd>5</kbd> разделы · <kbd>/</kbd> поиск · <kbd>C</kbd> валюта · <kbd>T</kbd> тема · <kbd>R</kbd> обновить · <kbd>Esc</kbd> закрыть</div>
@@ -1548,6 +1574,7 @@ async function pageSettings(el) {
   if (!rate()) { const b = $('#st-ccy [data-k="USD"]', el); if (b) { b.disabled = true; b.title = "курс недоступен"; } }
   wireSeg(el, "st-ccy", v => setCcy(v));
   wireSeg(el, "st-theme", v => applyTheme(v, true, $("#st-theme button.on")));
+  wireSeg(el, "st-motion", v => setMotion(v));
   if (STATIC) $("#st-lock", el).onclick = lockSite;
   $("#st-ref", el).onchange = e => { store.set("refresh2", +e.target.value); setupRefresh(); toast("Сохранено"); };
   wireMore(el, {
@@ -2028,8 +2055,8 @@ async function render({quiet = false, why} = {}) {
   if (!same) {
     USED[p] = new Set();
     if (!quiet && MOTION) {
-      box.className = "enter"; ANIM_UNTIL = Date.now() + 1200; setTimeout(() => box.classList.remove("enter"), 1200);
-      box.style.setProperty("--dx", dir * 14 + "px"); box.style.setProperty("--dy", dir ? "0px" : "8px");
+      box.className = "enter"; ANIM_UNTIL = Date.now() + 1500;   // .enter остаётся до следующей перерисовки: ниже экрана блоки ещё проявятся
+      box.style.setProperty("--dx", dir * 16 + "px");
     }
   }
   box.innerHTML = same ? loading() : loadingPage();
@@ -2044,6 +2071,7 @@ async function render({quiet = false, why} = {}) {
       reuseImgs(box, imgs);
       if (same) { scrollTo(0, y); TILT.retarget(); }
       motionPlay(box, snap, why);
+      if (why === "nav") revealBelow(box);
       if (stale) setTimeout(() => { if (current() === p && SHOWN === p) softRefresh(); }, 450);   // после входа, чтобы не оборвать анимацию
     }
   }

@@ -112,8 +112,9 @@ h1, h2, h3, h4 { font-weight: 500; }
 .page { max-width: 1360px; margin: 0 auto; padding: 26px 36px 90px; }
 .enter > * { animation: rise var(--d-enter) var(--ease-out) both; }
 .enter > *:nth-child(2) { animation-delay: calc(var(--stagger) * 1); } .enter > *:nth-child(3) { animation-delay: calc(var(--stagger) * 2); }
-.enter > *:nth-child(n+4) { animation-delay: calc(var(--stagger) * 3); }
-@keyframes rise { from { opacity: 0; translate: var(--dx, 0px) var(--dy, 8px); } }
+.enter > *:nth-child(4) { animation-delay: calc(var(--stagger) * 3); } .enter > *:nth-child(5) { animation-delay: calc(var(--stagger) * 4); }
+.enter > *:nth-child(n+6) { animation-delay: calc(var(--stagger) * 5); }
+@keyframes rise { from { opacity: 0; translate: var(--dx, 0px) var(--rise, 20px); } }
 .masthead { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-bottom: 22px; }
 .masthead h1 { margin: 4px 0 0; font: 500 clamp(40px, 5.4vw, 68px)/.92 var(--serif); letter-spacing: -.02em; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -604,7 +605,7 @@ button.room:hover { transform: translateY(-2px); border-color: var(--line-2); }
    автообновление двигает лишь изменившиеся числа. «Уменьшить движение» сводит всё к мгновенному. */
 :root {
   --d-press: 90ms; --d-xs: 140ms; --d-s: 220ms; --d-s2: 260ms; --d-m: 320ms; --d-l: 440ms; --d-xl: 700ms;
-  --d-enter: 220ms; --stagger: 24ms;
+  --d-enter: 440ms; --stagger: 55ms; --rise: 20px;
   --ease-out: cubic-bezier(.22, 1, .36, 1); --ease-in: cubic-bezier(.5, 0, .75, 0); --ease-inout: cubic-bezier(.65, 0, .35, 1);
   --ease-sheet: cubic-bezier(.32, .72, 0, 1);
   --spring: cubic-bezier(.34, 1.36, .64, 1); --spring-pop: cubic-bezier(.34, 1.56, .64, 1);
@@ -639,9 +640,9 @@ button.room:hover { transform: translateY(-2px); border-color: var(--line-2); }
 @keyframes swap { from { opacity: 0; scale: .98; } }
 
 /* кривая прибыли: прорисовка слева направо один раз, затем точка */
-.enter .pchart { animation: reveal 900ms var(--ease-inout) both; }
+.enter .pchart { animation: reveal 700ms 150ms var(--ease-inout) both; }
 @keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-.enter .pdot { animation: dotpop var(--d-l) 850ms var(--spring-pop) both; }
+.enter .pdot { animation: dotpop var(--d-l) 800ms var(--spring-pop) both; }
 @keyframes dotpop { from { scale: 0; } }
 .enter .hits { animation: reveal 600ms .1s var(--ease-out) both; }
 .enter .ring .fg { animation: fade var(--d-l) .1s var(--ease-out) both; }
@@ -650,12 +651,12 @@ button.room:hover { transform: translateY(-2px); border-color: var(--line-2); }
 .art::before { transition: opacity var(--d-m) var(--ease-out); }
 .lot .art, .piece .art { transition: transform .45s var(--ease-out); }
 @media (hover: hover) and (pointer: fine) {
-  :is(.lot, .piece, .spot):hover .art::before { opacity: calc(var(--glow) * 1.5); }
+  :is(.lot, .piece, .spot):hover .art::before { opacity: calc(var(--glow) * 1.8); }
   .piece:hover .art { transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-4px); }
   .lot:hover .art { transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-4px); }
   :is(.lot, .piece, .spot):hover .art { will-change: transform; }
 }
-.lot:active .art, .piece:active .art { scale: .975; transition: scale var(--d-press) var(--ease-out); }
+.lot:active .art, .piece:active .art, .spot:active .art { scale: .97; transition: scale var(--d-press) var(--ease-out); }
 .lot .art, .piece .art, .spot .art { transition: transform .45s var(--ease-out), scale var(--d-m) var(--spring); }
 /* F7: бейджи с размытием фона не двигать вместе с плиткой на телефоне и во время перестановки */
 @media (hover: none) { .badge, .stamp, .art .ring { backdrop-filter: none; -webkit-backdrop-filter: none; background-color: rgba(12, 10, 8, .72); } }
@@ -664,11 +665,11 @@ button.room:hover { transform: translateY(-2px); border-color: var(--line-2); }
 /* нажатие и наведение: только цвет/прозрачность/transform, без transition: all */
 .btn, .icon-btn, .seg button, .link, .chip, .tag, button.room, .search, input, select { transition: color var(--d-xs) var(--ease-out), background-color var(--d-xs) var(--ease-out), border-color var(--d-xs) var(--ease-out), opacity var(--d-xs), translate var(--d-m) var(--spring), scale var(--d-m) var(--spring), transform var(--d-m) var(--spring); }
 .btn:hover { transform: none; translate: 0 -1px; }
-:is(.btn, .icon-btn, .seg button, button.room):active:not(:disabled) { scale: .96; transition-duration: var(--d-press); }
+:is(.btn, .icon-btn, .seg button, button.room, .nav a):active:not(:disabled) { scale: .97; transition-duration: var(--d-press); }
 .rrow, .tbl tr.click { position: relative; }
 .rrow::before { content: ""; position: absolute; inset: 0 -8px; border-radius: 12px; background: var(--ink); opacity: 0; pointer-events: none; transition: opacity var(--d-s) var(--ease-out); }
 .rrow:active::before { opacity: .05; transition-duration: var(--d-press); }
-.nav a { transition: color var(--d-xs) var(--ease-out), background-color var(--d-xs) var(--ease-out); }
+.nav a { transition: color var(--d-xs) var(--ease-out), background-color var(--d-xs) var(--ease-out), scale var(--d-m) var(--spring); }
 .icon-btn.spin .ic { animation: spin .6s var(--ease-inout); }
 @keyframes spin { to { rotate: 360deg; } }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; transition: outline-offset var(--d-xs) var(--ease-out); }
@@ -711,11 +712,49 @@ details.more > summary::before { transition: transform var(--d-s) var(--spring);
 /* смена темы: круг из кнопки (View Transitions), остальное делает JS */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
-/* «уменьшить движение»: всё мгновенно, остаются только короткие проявления */
+/* Настройка «Анимации» (html[data-motion], ставит index.html до первой отрисовки):
+   on - всегда (по умолчанию), auto - как в системе (prefers-reduced-motion), off - выключены. */
 @media (prefers-reduced-motion: reduce) {
-  :root { --d-press: 0s; --d-xs: 0s; --d-s: 0s; --d-s2: 0s; --d-m: 0s; --d-l: 0s; --d-xl: 0s; --stagger: 0s; --d-enter: 120ms; }
-  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
-  .enter > * { animation: fade 120ms linear both !important; }
-  .dot.ok::after, .skel::after { display: none; }
-  .sheet-bg, .toast { transition: opacity 120ms linear !important; }
+  :root[data-motion="auto"] { --d-press: 0s; --d-xs: 0s; --d-s: 0s; --d-s2: 0s; --d-m: 0s; --d-l: 0s; --d-xl: 0s; --stagger: 0s; --d-enter: 120ms; }
+  :root[data-motion="auto"] *, :root[data-motion="auto"] *::before, :root[data-motion="auto"] *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+  :root[data-motion="auto"] .enter > * { animation: fade 120ms linear both !important; }
+  :root[data-motion="auto"] .rv { opacity: 1; translate: none; }
+  :root[data-motion="auto"] .dot.ok::after, :root[data-motion="auto"] .skel::after { display: none; }
+  :root[data-motion="auto"] .sheet-bg, :root[data-motion="auto"] .toast { transition: opacity 120ms linear !important; }
+}
+:root[data-motion="off"] { --d-press: 0s; --d-xs: 0s; --d-s: 0s; --d-s2: 0s; --d-m: 0s; --d-l: 0s; --d-xl: 0s; --stagger: 0s; --d-enter: 120ms; }
+:root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+:root[data-motion="off"] .enter > * { animation: fade 120ms linear both !important; }
+:root[data-motion="off"] .rv { opacity: 1; translate: none; }
+:root[data-motion="off"] .dot.ok::after, :root[data-motion="off"] .skel::after { display: none; }
+:root[data-motion="off"] .sheet-bg, :root[data-motion="off"] .toast { transition: opacity 120ms linear !important; }
+
+
+/* ---------- видимое движение (v2): заметнее, но только transform/opacity ---------- */
+@keyframes rise2 { from { opacity: 0; translate: 0 14px; } }
+/* карточки внутри первых блоков - вторая волна */
+.enter :is(.home, .duo, .g2, .g3) > * { animation: rise2 var(--d-enter) var(--ease-out) both; animation-delay: calc(var(--stagger) * 2); }
+.enter :is(.home, .duo, .g2, .g3) > :nth-child(2) { animation-delay: calc(var(--stagger) * 3); }
+.enter :is(.home, .duo, .g2, .g3) > :nth-child(n+3) { animation-delay: calc(var(--stagger) * 4); }
+/* крупная прибыль въезжает отдельно */
+.enter .answer .big { animation: rise2 520ms 180ms var(--ease-out) both; }
+/* строки списков (Лайв, Сводка, таблицы): первые 8 по очереди, остальные без анимации */
+.enter :is(.rows, tbody) > :nth-child(-n+8) { animation: rise2 360ms var(--ease-out) both; animation-delay: calc(var(--stagger) * (var(--n, 0) + 3)); }
+.enter :is(.rows, tbody) > :nth-child(1) { --n: 0; } .enter :is(.rows, tbody) > :nth-child(2) { --n: 1; } .enter :is(.rows, tbody) > :nth-child(3) { --n: 2; }
+.enter :is(.rows, tbody) > :nth-child(4) { --n: 3; } .enter :is(.rows, tbody) > :nth-child(5) { --n: 4; } .enter :is(.rows, tbody) > :nth-child(6) { --n: 5; }
+.enter :is(.rows, tbody) > :nth-child(7) { --n: 6; } .enter :is(.rows, tbody) > :nth-child(8) { --n: 7; }
+/* после фильтра/сортировки (FLIP) строки не «входят» заново */
+.settled :is(.gallery, .pieces, .rooms, .rows, tbody) > * { animation: none !important; }
+/* блоки ниже первого экрана проявляются при прокрутке (один раз за визит страницы); их внутренние анимации ждут */
+.enter .rv.rv { animation: none; opacity: 0; translate: 0 28px; }
+.enter .rv.rv-in { opacity: 1; translate: 0 0; transition: opacity 520ms var(--ease-out), translate 640ms var(--ease-out); }
+.rv:not(.rv-in) * { animation-play-state: paused !important; }
+/* лист: видимая пружина с небольшим перелётом */
+.sheet.open { transition-duration: 560ms; transition-timing-function: var(--spring); }
+@media (max-width: 760px) { .sheet { bottom: -48px; padding-bottom: 48px; } }   /* запас под перелёт вверх: снизу не видно щели */
+/* наведение на карточки (мышь): подъём, тень, сильнее свечение */
+@media (hover: hover) and (pointer: fine) {
+  .spot, button.room, .quiet { transition: translate var(--d-m) var(--spring), box-shadow var(--d-m) var(--ease-out), border-color var(--d-xs); }
+  .spot:hover, button.room:hover, .quiet:hover { translate: 0 -4px; transform: none; box-shadow: var(--shadow), 0 28px 50px -28px color-mix(in srgb, var(--bd, var(--gold)) 70%, transparent); }
+  .lot .art, .piece .art { box-shadow: 0 0 0 0 transparent; }
 }
