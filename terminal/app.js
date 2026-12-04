@@ -1937,7 +1937,7 @@ function openTrade(t, offers) {
       <div class="k">Справедливая цена сейчас</div><div class="v">${t.fair_now ? money(t.fair_now) : "—"}${t.fair_note ? `<div class="sub2">${esc(t.fair_note)}</div>` : ""}</div>
       <div class="k">Последнее снижение цены</div><div class="v">${t.repriced_ts ? dt(t.repriced_ts) : "не было"}</div>`}
       <div class="k">${t.sell_ts ? "Срок сделки" : "Держим"}</div><div class="v">${dur(t.duration ?? t.holding)}</div>
-      <div class="k">Источник</div><div class="v">${t.source === "manual" ? "manual_trades.json (вручную)" : "база бота"}</div>
+      <div class="k">Источник</div><div class="v">${t.source === "manual" ? (t.market === "portals" ? "история аккаунта Portals (вручную)" : "manual_trades.json (вручную)") : "база бота"}</div>
       ${t.note ? `<div class="k">Заметка</div><div class="v" style="font-weight:400">${esc(t.note)}</div>` : ""}
     </div>`)}
     ${panel("Офферы", of.length ? of.map(o => `<div class="ev"><div class="t">${tm(o.ts)}<br>${dd(o.ts)}</div><div class="i info">${ic("mail")}</div><div><div class="txt">${money(o.ton)}</div><div class="meta">${pct((o.ton / t.cost - 1) * 100)} к цене покупки · ${o.accepted ? "принят" : "не принят"}</div></div><div></div></div>`).join("") : empty("Офферов не было"), {flush: true})}
