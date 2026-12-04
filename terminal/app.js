@@ -284,11 +284,24 @@ const sameData = (a, b) => a === b || (RAW.has(a) && RAW.has(b) ? RAW.get(a) ===
 async function fetchApi(path) {
   if (STATIC) return staticApi(path);
   const r = await fetch("/api/" + path, {cache: "no-store"});
+  if (r.status === 401) { toLogin(); throw new Error("нужен вход"); }
   const t = await r.text();
   let d; try { d = JSON.parse(t); } catch (e) { d = {error: "сервер вернул не JSON"}; }
   if (d && typeof d === "object") RAW.set(d, t);
   if (!r.ok || d.error) throw new Error(d.error || ("HTTP " + r.status));
   return d;
+}
+/* вход по паролю (только режим сервера): сессия кончилась - на страницу входа, потом вернёт сюда же */
+let LEAVING = false;
+function toLogin() { if (LEAVING) return; LEAVING = true; location.replace("/login?next=" + encodeURIComponent("/" + location.hash)); }
+async function authMe() {
+  if (STATIC) return null;
+  try { const r = await fetch("/api/auth/me", {cache: "no-store"}); return r.ok ? await r.json() : null; } catch (e) { return null; }
+}
+async function logout(all) {
+  if (all && !confirm("Выйти на всех устройствах? Пароль придётся ввести заново везде, включая этот телефон.")) return;
+  try { await fetch(all ? "/api/auth/logout-all" : "/api/auth/logout", {method: "POST", cache: "no-store"}); } catch (e) {}
+  LEAVING = true; location.replace("/login?bye=1");
 }
 async function api(path, {fresh} = {}) {
   if (!path.startsWith("gift")) (USED[current()] ||= new Set()).add(path);
@@ -1532,7 +1545,7 @@ function paramsSection(el, s) {
   draw();
 }
 async function pageSettings(el) {
-  const [a, sys] = await Promise.all([api("autobuy"), api("system")]);
+  const [a, sys, au] = await Promise.all([api("autobuy"), api("system"), authMe()]);
   const S0 = a.status || {}, L = S0.limits || {}, F = S0.fair || {}, today = S0.today || a.today_db || {};
   const bal = S0.balance?.portals, maxBuys = L.max_buys_day ?? a.settings?.MAX_BUYS_PER_DAY, maxSpend = L.max_spend_day ?? a.settings?.MAX_SPEND_PER_DAY_TON;
   const lowBal = a.mode === "live" && bal != null && bal < ((L.price_range || [2])[0]);
@@ -1557,6 +1570,7 @@ async function pageSettings(el) {
         <div class="k">Обновление</div><div class="v"><select id="st-ref" aria-label="Обновление">${[[0, "вручную"], [5, "каждые 5 с"], [10, "каждые 10 с"], [30, "каждые 30 с"], [60, "каждую минуту"]].map(([k, t]) => `<option value="${k}" ${refresh == k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
         <div class="k">Курс TON/USD</div><div class="v">${rate() ? "$" + num(rate(), 3) : '<span class="dim">недоступен</span>'}</div>
         <div class="k">Клавиши</div><div class="v keys"><kbd>1</kbd>–<kbd>5</kbd> разделы · <kbd>/</kbd> поиск · <kbd>C</kbd> валюта · <kbd>T</kbd> тема · <kbd>R</kbd> обновить · <kbd>Esc</kbd> закрыть</div>
+        ${au?.enabled ? `<div class="k">Вход</div><div class="v"><div class="acts" style="margin-top:0;flex-wrap:wrap"><button class="btn sm" id="st-out" type="button">${ic("lock")}Выйти</button><button class="btn sm" id="st-out-all" type="button" style="white-space:normal;text-align:left">Выйти на всех устройствах</button></div><div class="sub2" style="margin-top:6px">${num(au.sessions, 0)} ${plural(au.sessions, "устройство", "устройства", "устройств")} с входом</div></div>` : ""}
         ${STATIC ? `<div class="k">Доступ к сайту</div><div class="v"><button class="btn sm" id="st-lock" type="button">${ic("lock")}Выйти</button></div>` : ""}
       </div>`)}
     </div>
@@ -1576,6 +1590,7 @@ async function pageSettings(el) {
   wireSeg(el, "st-theme", v => applyTheme(v, true, $("#st-theme button.on")));
   wireSeg(el, "st-motion", v => setMotion(v));
   if (STATIC) $("#st-lock", el).onclick = lockSite;
+  if (au?.enabled) { $("#st-out", el).onclick = () => logout(false); $("#st-out-all", el).onclick = () => logout(true); }
   $("#st-ref", el).onchange = e => { store.set("refresh2", +e.target.value); setupRefresh(); toast("Сохранено"); };
   wireMore(el, {
     "st-funnel": async body => {
