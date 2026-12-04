@@ -1,4 +1,4 @@
-/* Gift Gallery: панель бота. Все данные приходят с локального server.py (только чтение) или из зашифрованного data.enc. */
+/* Giftly: панель бота. Все данные приходят с локального server.py (только чтение) или из зашифрованного data.enc. */
 "use strict";
 
 /* ============================== утилиты ============================== */
@@ -360,7 +360,7 @@ function unlockForm(env, msg = "") {
   return new Promise(resolve => {
     const box = document.createElement("div"); box.className = "lock";
     box.innerHTML = `<form class="lock-card"><div class="lock-art" aria-hidden="true"><img src="logo.svg" alt="" width="44" height="44"></div>
-      <div class="eyebrow">закрытая галерея</div><h1><em>gift</em>gallery</h1>
+      <div class="eyebrow">приватная панель</div><h1 class="wm">GIFTLY</h1>
       <p>Данные зашифрованы. Введи пароль, который задал на ПК.</p>
       <input type="password" id="lk-p" autocomplete="current-password" placeholder="Пароль" required>
       <label class="toggle"><input type="checkbox" id="lk-r"> запомнить на этом устройстве (только на своём)</label>
@@ -2057,7 +2057,7 @@ async function render({quiet = false, why} = {}) {
   SHOWN = p;
   $$("#nav a").forEach(a => { a.classList.toggle("on", a.dataset.p === p); if (a.dataset.p === p) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   navInd(!same);
-  document.title = meta.t + " · Gift Gallery";
+  document.title = meta.t + " · Giftly";
   if (same) page.style.minHeight = page.offsetHeight + "px";   // пока грузится, высота не схлопывается
   const snap = same && MOTION && why !== "theme" && why !== "resize" ? motionSnap(page) : null;
   const imgs = same ? keepImgs(page) : null;
