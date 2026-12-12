@@ -1,0 +1,14 @@
+[Unit]
+Description=BTW watch Telegram bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/btw-watch-bot
+EnvironmentFile=/opt/btw-watch-bot/.env
+ExecStart=/opt/btw-watch-bot/venv/bin/python bot.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

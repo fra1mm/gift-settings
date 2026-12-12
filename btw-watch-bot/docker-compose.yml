@@ -1,0 +1,8 @@
+services:
+  btw-bot:
+    build: .
+    env_file: .env
+    volumes:
+      - ./data:/data
+      - ./watch.json:/app/watch.json:ro
+    restart: unless-stopped

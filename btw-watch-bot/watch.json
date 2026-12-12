@@ -1,0 +1,32 @@
+{
+  "token": "0x444045b0ee1ee319a660a5e3d604ca0ffa35acaa",
+  "decimals": 18,
+  "min_btw": 50,
+  "exchange_min_btw": 3000,
+  "exchange_inflow_10m_btw": 20000,
+  "poll_sec": 3,
+  "max_block_range": 500,
+  "confirmations": 2,
+  "wallets": {
+    "0x6a042ed06ad1685dbcb92731f95169b42e04a8fa": {"name": "Сейф", "role": "vault"},
+    "0x700a232d8c5cd997233002abfc0f5fcf7c6a2071": {"name": "Раздатчик", "role": "distributor"},
+    "0x0edb68131bab65b1d9cb5b1d59216b3c5d812af9": {"name": "Вывод группы", "role": "relay"},
+    "0x66b18393812719c07685602018d9419ce6d46e46": {"name": "Роутер группы", "role": "relay"},
+    "0xc8e4d2ea22285a04fa3ed5636573377124e82e2e": {"name": "Депозитор C8E4", "role": "relay"},
+    "0x51a2e392448317e8e835a7781d17b21dbaa4c10d": {"name": "Депозитор 51A2", "role": "relay"},
+    "0xf8cb07f55a79aa30e6a2700b1367b5b78f3ecf06": {"name": "Деп.адрес F8CB", "role": "relay"},
+    "0x901032794ebf3925ac06dbf8dc0f90676fef0455": {"name": "Деп.адрес 9010", "role": "relay"},
+    "0x9b56c76dbd2f4824d0c12250e6c9d48b04b05163": {"name": "Деп.адрес 9B56", "role": "relay"},
+    "0x6c1864c54160cf5e593e1b2deb890bea49403172": {"name": "Деп.адрес 6C18", "role": "relay"},
+    "0xed9ab5bc05a0152b9dc2f7902e8369af7bc18771": {"name": "Биржа (hot)", "role": "exchange"}
+  },
+  "market": {
+    "poll_sec": 60,
+    "price_below": 3.3,
+    "price_above": 5.08,
+    "funding_above_pct": -0.5,
+    "basis_abs_pct": 15,
+    "oi_jump_pct": 8,
+    "cooldown_sec": 900
+  }
+}
