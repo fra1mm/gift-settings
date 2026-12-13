@@ -300,7 +300,13 @@ async function authMe() {
 }
 async function logout(all) {
   if (all && !confirm("Выйти на всех устройствах? Пароль придётся ввести заново везде, включая этот телефон.")) return;
-  try { await fetch(all ? "/api/auth/logout-all" : "/api/auth/logout", {method: "POST", cache: "no-store"}); } catch (e) {}
+  try {
+    const r = await fetch(all ? "/api/auth/logout-all" : "/api/auth/logout", {method: "POST", cache: "no-store"});
+    if (!r.ok || (await r.json()).ok !== true) throw new Error();
+  } catch {
+    toast("Выход не подтверждён. Проверьте соединение и повторите.");
+    return;
+  }
   LEAVING = true; location.replace("/login?bye=1");
 }
 async function api(path, {fresh} = {}) {
@@ -431,11 +437,15 @@ const rate = () => META?.rate?.usd || null;
 /* сумма в TON -> строка в выбранной валюте; исходные TON всегда в подсказке. Копейки - той же яркости, что и рубли. */
 function money(ton, {sign = false, d} = {}) {
   if (ton == null || isNaN(ton)) return "—";
-  const s = sign && ton > 0 ? "+" : ton < 0 && Math.abs(ton) >= 0.005 ? "−" : "";
-  const a = Math.abs(ton);
-  if (CCY === "USD" && rate()) return `<span class="num" title="${num(ton, 2)} TON">${s}<span class="cur">$</span>${nf(d ?? 2).format(a * rate())}</span>`;
-  return `<span class="num">${s}${nf(d ?? 2).format(a)}<span class="unit">TON</span></span>`;
+  const usd = CCY === "USD" && rate(), a = Math.abs(ton) * (usd || 1);
+  const small = a > 0 && (a < .01 || Math.abs(ton) < .01);
+  const digits = small ? 4 : d ?? 2;
+  const s = sign && ton > 0 ? "+" : ton < 0 ? "−" : "";
+  const value = small && a < .00005 ? "&lt;0,0001" : nf(digits).format(a);
+  const amount = usd ? `<span class="cur">$</span>${value}` : `${value}<span class="unit">TON</span>`;
+  return `<span class="num" title="${num(ton, small ? 4 : 2)} TON">${s}${amount}</span>`;
 }
+const nearZero = v => v != null && Math.abs(v) < .01 ? '<small class="near-zero">около нуля</small>' : "";
 const pnlCls = v => v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "";
 const ccyVal = v => v == null ? null : (CCY === "USD" && rate() ? v * rate() : v);
 
@@ -742,7 +752,7 @@ function nowSentence(k) {
   const parts = [mode === "paused" || s.paused ? "Бот <b>на паузе</b>" : `Бот <b>ищет лоты на ${esc(mk)}</b>`];
   if (off.on && A.length) parts.push(`${off.live ? "держит" : "пробно держал бы"} <b>${A.length} ${plural(A.length, "оффер", "оффера", "офферов")}</b> на ${money(sum(A.map(o => o.amount ?? o.price)))}`);
   const inv = k?.inventory || 0, buys = s.today?.buys || 0;
-  const tail = [inv ? `На руках ${inv} ${plural(inv, "подарок", "подарка", "подарков")} на ${money(k.invested_open)}.` : "Подарков на руках нет.",
+  const tail = [inv ? `Бот ведёт ${inv} ${plural(inv, "подарок", "подарка", "подарков")} на ${money(k.invested_open)}.` : "У бота нет открытых позиций.",
     buys ? `Сегодня куплено: ${buys}.` : "",
     mode === "live" ? "Покупает по-настоящему." : mode === "dry-run" ? "Пробный режим: только «купил бы»." : ""].filter(Boolean).join(" ");
   return `<p class="say">${parts.join(" и ")}. <span>${tail}</span></p>`;
@@ -751,7 +761,7 @@ function nowSentence(k) {
 /* ============================== офферы бота ============================== */
 /* стакан (широкий экран): наш оффер / справедливая / цена лота / время до снятия. Цена лота нейтральная: зелёный/красный - только деньги. */
 function offersBlock(off, {head = true} = {}) {
-  if (!off) return empty("Офферов пока нет", "Появятся после обновления бота до v38");
+  if (!off) return empty("Офферов пока нет", "Данные об активных офферах пока не получены");
   const s = off.settings || {}, rows = offerRows(off), ttl = (s.ttl_hours || 2) * 3600;
   const fee = META?.status?.fees?.portals_sell ?? 0.02;
   const frozen = sum(rows.map(o => o.amount ?? o.price));
@@ -812,7 +822,7 @@ async function pageDashboard(el) {
     <div class="home">
       <section class="card answer">
         <div class="arow"><div class="eyebrow">Прибыль после комиссий · ${per[3]}</div>${seg("d-per", PERIODS.map(p => [p[0], p[1]]), per[0])}</div>
-        <div class="big ${pnlCls(val)}">${money(val, {sign: true})}</div>
+        <div class="big ${pnlCls(val)}">${money(val, {sign: true})}</div>${nearZero(val)}
         <div class="note">${per[0] === "all" ? `${num(k.sales || 0, 0)} ${plural(k.sales || 0, "продажа", "продажи", "продаж")} · в плюсе ${k.win_rate == null ? "—" : pct(k.win_rate, 0, false)} · средняя скидка покупки ${pct(k.avg_discount, 1, false)}` : `всего за всё время ${money(k.realized, {sign: true})}`}</div>
         ${nowSentence(k)}
         ${statusStrip()}
@@ -820,7 +830,7 @@ async function pageDashboard(el) {
         <div class="figs3 home-figs">
           <div><div class="l">В позициях</div><div class="v">${money(k.invested_open || 0)}</div><div class="l">${num(k.inventory || 0, 0)} шт.</div></div>
           <div><div class="l">Если продать</div><div class="v ${pnlCls(k.unrealized)}">${k.inventory ? money(k.unrealized, {sign: true}) : "—"}</div></div>
-          <div><div class="l">Win rate</div><div class="v">${k.win_rate == null ? "—" : pct(k.win_rate, 0, false)}</div></div>
+          <div><div class="l">В плюсе</div><div class="v">${k.win_rate == null ? "—" : pct(k.win_rate, 0, false)}</div></div>
         </div>
       </section>
       <section class="card now">
@@ -834,6 +844,7 @@ async function pageDashboard(el) {
         <div class="sub2">Порог покупки: выгода от ${num(buyMin(), 0)}% · сигнал от ${num(L.signal_min_pct, 0)}%. <a class="ln" href="#/settings">Правила</a></div>
       </section>
     </div>
+    ${manualMrktBlock(tr?.manual_mrkt, true)}
     <section class="sec">${best ? spotlight(best) : quietSpot(deals.length)}</section>
     <section class="sec" id="d-off">${offersBlock(st.offers)}</section>
     <section class="sec duo">
@@ -1191,18 +1202,32 @@ async function marketSection(el) {
 /* ============================== Портфель ============================== */
 function statusTag(t) {
   if (t.sell_ts) return `<span class="tag up">продан</span>${t.source === "manual" ? ' <span class="src">вручную</span>' : ""}`;
+  const state = {failed: "покупка не прошла", unknown: "покупка не подтверждена", gone: "не в инвентаре", closed: "закрыт", review: "на проверке", would_buy: "пробный режим"};
+  if (Object.hasOwn(state, t.state)) return `<span class="tag">${state[t.state]}</span>`;
   if (t.source === "manual") return '<span class="tag">в портфеле</span> <span class="src">вручную</span>';
   if (t.state === "listed") return '<span class="tag acc">выставлен</span>';
-  if (t.state === "closed") return '<span class="tag">закрыт</span>';
-  return `<span class="tag">${esc(t.state || "куплен")}</span>`;
+  return `<span class="tag">${isHeld(t) ? "в портфеле" : "нет подтверждения"}</span>`;
+}
+const isHeld = t => !t.sell_ts && t.in_inventory === true;
+function manualMrktBlock(rows, summary = false) {
+  if (rows === null) return banner("warn", "Не удалось прочитать ручные позиции MRKT. Проверьте площадку.");
+  if (!rows?.length) return "";
+  const total = money(sum(rows.map(r => r.buy)));
+  const title = `MRKT · ручная продажа (${rows.length})`;
+  if (summary) return `<section class="sec card pad"><a href="#/portfolio" class="link">${title} ${ic("arrow")}</a><div class="sub2">Куплено на ${total}. Позиции учтены отдельно.</div></section>`;
+  return `<section class="card pad manual-mrkt"><h3 class="h3">${title}</h3>
+    <div class="sub2">Куплено на ${total}. Эти подарки не входят в показатели бота. Проверьте выставление и продажу на MRKT.</div>
+    ${rows.map(r => `<div class="manual-item"><div><b>${esc(r.title)}</b>
+      <div class="sub2">Круг №${esc(r.id)} · ${dt(r.ts)}${r.step === "notify_pending" ? " · уведомление ожидает отправки" : ""}</div></div>
+      <div>Покупка ${money(r.buy)}<br>Ориентир ${money(r.list_price)}</div></div>`).join("")}</section>`;
 }
 const tradeNum = t => (t.slug || "").split("-")[1] || (String(t.title || "").match(/#(\d+)/) || [])[1];
 const tradeBd = t => (String(t.title || "").split(" · ")[1]) || t.model;
 async function pagePortfolio(el) {
   const fs = fstate("portfolio", {q: "", status: "open", sort: "buy_ts", dir: -1});
   const d = await api("trades");
-  const T = (d.trades || []).filter(t => t.mode === "real");
-  const open = T.filter(t => !t.sell_ts && t.in_inventory !== false);
+  const T = (d.trades || []).filter(t => t.mode === "real" && (isHeld(t) || t.sell_ts));
+  const open = T.filter(isHeld);
   const invested = sum(open.map(t => t.cost + t.buy_fee));
   const valued = open.filter(t => t.est_value);
   const noEst = open.length - valued.length;
@@ -1212,10 +1237,11 @@ async function pagePortfolio(el) {
   const off = META?.status?.offers;
   setAmbient(open[0] ? tradeBd(open[0]) : offerRows(off)[0]?.backdrop);
   el.innerHTML = `${masthead("Подарки, которые бот держит", "Портфель")}
+    ${manualMrktBlock(d.manual_mrkt)}
     <div class="kpis">
       ${kpi("Вложено", money(invested), `${open.length} ${plural(open.length, "подарок", "подарка", "подарков")}`)}
       ${kpi("Стоит сейчас", money(value), noEst ? `без оценки: ${noEst} шт.` : "по цене выставления, после комиссии")}
-      ${kpi("Если продать", money(unreal, {sign: true}), investedValued ? pct(unreal / investedValued * 100) : "", {cls: pnlCls(unreal)})}
+      ${kpi("Если продать", money(unreal, {sign: true}), nearZero(unreal) || (investedValued ? pct(unreal / investedValued * 100) : ""), {cls: pnlCls(unreal)})}
     </div>
     <div class="filters"><label class="search">${ic("search")}<input id="pf-q" placeholder="Поиск по названию" value="${esc(fs.q)}" autocomplete="off"></label>
       ${seg("pf-s", [["open", "Держим"], ["sold", "Проданные"], ["all", "Все"]], fs.status)}</div>
@@ -1223,7 +1249,7 @@ async function pagePortfolio(el) {
     <section class="sec" id="pf-off">${offersBlock(off)}</section>`;
   const draw = () => {
     const qq = fs.q.toLowerCase();
-    const rows = T.filter(t => (!qq || (t.title || "").toLowerCase().includes(qq)) && (fs.status === "all" || (fs.status === "open" ? !t.sell_ts : !!t.sell_ts)));
+    const rows = T.filter(t => (!qq || (t.title || "").toLowerCase().includes(qq)) && (fs.status === "all" || (fs.status === "open" ? isHeld(t) : !!t.sell_ts)));
     const box = $("#pf-t", el);
     const none = fs.status === "open" ? `<div class="card quiet"><div class="qi">${ic("portfolio")}</div><div><h3>Подарков на руках нет</h3><div class="sub2">Бот сейчас ничего не держит. Офферы ниже ждут продавцов.</div></div></div>` : `<div class="card">${empty("Нет записей")}</div>`;
     if (!rows.length) { box.innerHTML = none; return; }
@@ -1267,7 +1293,7 @@ async function pageTrades(el) {
   el.innerHTML = `${masthead("Покупки, продажи и результат", "Сделки", seg("tr-p", [["1", "24 ч"], ["7", "7 дн"], ["30", "30 дн"], ["all", "всё время"]], fs.period))}
     <div class="kpis">
       ${kpi("Прибыль", money(realized, {sign: true}), `${C.length} ${plural(C.length, "продажа", "продажи", "продаж")}, после комиссий`, {cls: pnlCls(realized)})}
-      ${kpi("Win rate", C.length ? pct(wins.length / C.length * 100, 0, false) : "—", C.length ? `${wins.length} из ${C.length} в плюс` : "")}
+      ${kpi("Доля прибыльных", C.length ? pct(wins.length / C.length * 100, 0, false) : "—", C.length ? `${wins.length} из ${C.length} в плюс` : "")}
       ${kpi("ROI", invested ? pct(realized / invested * 100) : "—", "на проданные", {cls: pnlCls(realized)})}
       ${kpi("Средний срок", C.length ? dur(sum(C.map(t => t.duration)) / C.length) : "—", "от покупки до продажи")}
     </div>
@@ -1283,7 +1309,7 @@ async function pageTrades(el) {
   const filtered = () => {
     const when = t => fs.kind === "buy" ? t.buy_ts : ["sell", "win", "loss"].includes(fs.kind) ? t.sell_ts : (t.sell_ts || t.buy_ts);
     return T.filter(t => (!fs.col || t.collection === fs.col) && (when(t) || 0) >= since &&
-      (fs.kind === "all" || (fs.kind === "buy" && !t.sell_ts) || (fs.kind === "sell" && t.sell_ts) || (fs.kind === "win" && t.net_profit > 0) || (fs.kind === "loss" && t.net_profit < 0)));
+      (fs.kind === "all" || (fs.kind === "buy" && isHeld(t)) || (fs.kind === "sell" && t.sell_ts) || (fs.kind === "win" && t.net_profit > 0) || (fs.kind === "loss" && t.net_profit < 0)));
   };
   const draw = () => {
     const rows = filtered(), box = $("#tr-t", el);
@@ -1304,9 +1330,9 @@ async function pageTrades(el) {
     } else {
       const sorted = [...rows].sort((a, b) => (b.sell_ts || b.buy_ts) - (a.sell_ts || a.buy_ts));
       box.innerHTML = `<div class="card"><div class="rows">${sorted.map((t, i) => rrow(t, {i, attr: "tt", title: giftName(t.collection, tradeNum(t)), backdrop: tradeBd(t),
-        sub: `${esc(t.model || "модель неизвестна")} · ${t.sell_ts ? "продан " + dd(t.sell_ts) : "держим " + dur(t.holding)}`,
-        right: t.sell_ts ? `<b class="${pnlCls(t.net_profit)}">${money(t.net_profit, {sign: true})}</b><small>${money(t.cost)} → ${money(t.sale_price)} · ${pct(t.roi, 1)}</small>`
-          : `<b>${money(t.cost)}</b><small>${stripTags(statusTag(t))}</small>`})).join("")}</div></div>`;
+        sub: `${esc(t.model || "модель неизвестна")} · ${t.sell_ts ? "продан " + dd(t.sell_ts) : stripTags(statusTag(t))}`,
+        right: t.sell_ts ? `<b class="${pnlCls(t.net_profit)}">${money(t.net_profit, {sign: true})}</b>${nearZero(t.net_profit)}<small>${money(t.cost)} → ${money(t.sale_price)} · ${pct(t.roi, 1)}</small>`
+          : `<b>${money(t.cost)}</b><small>${isHeld(t) ? "держим " + dur(t.holding) : dd(t.buy_ts)}</small>`})).join("")}</div></div>`;
       wireRows(box, "tt", sorted, t => openTrade(t, d.offers));
     }
   };
@@ -1336,9 +1362,9 @@ function exportCSV(rows) {
 }
 /* бывшая страница «Аналитика»: остальные показатели и графики за выбранный период */
 function analyticsMore(el, T, C, since) {
-  const open = T.filter(t => !t.sell_ts && t.in_inventory !== false);
+  const open = T.filter(isHeld);
   const wins = C.filter(t => t.net_profit > 0), losses = C.filter(t => t.net_profit < 0);
-  const bought = T.filter(t => t.buy_ts >= since), disc = bought.filter(t => t.discount != null);
+  const bought = T.filter(t => t.confirmed && t.buy_ts >= since), disc = bought.filter(t => t.discount != null);
   const unreal = sum(open.map(t => t.unrealized));
   el.innerHTML = `<div class="kpis">
       ${kpi("Если продать открытые", money(unreal, {sign: true}), "оценка, все открытые", {cls: pnlCls(unreal)})}
@@ -1348,7 +1374,7 @@ function analyticsMore(el, T, C, since) {
       ${kpi("Оборот", money(sum(C.map(t => t.sale_price)) + sum(bought.map(t => t.cost))), "покупки и продажи")}
     </div>
     ${C.length < MIN_CLOSED ? `<div class="sub2">Графики появятся после ${MIN_CLOSED} продаж за период (сейчас ${C.length}).</div>` : `<div class="grid g3">
-      ${["PnL по неделям", "PnL по месяцам", "Win rate во времени", "Прибыль по коллекциям", "Прибыль по моделям", "Покупка и продажа по сделкам", "Срок удержания", "Распределение ROI"]
+      ${["PnL по неделям", "PnL по месяцам", "Доля прибыльных продаж", "Прибыль по коллекциям", "Прибыль по моделям", "Покупка и продажа по сделкам", "Срок удержания", "Распределение ROI"]
         .map((t, i) => panel(t, chartBox("an-" + (i + 2), "sm"), {hint: ["", "", "накопительно", "", "", CCY === "USD" && rate() ? "USD" : "TON", "часов", "%"][i]})).join("")}
     </div>`}`;
   if (C.length < MIN_CLOSED) return;
