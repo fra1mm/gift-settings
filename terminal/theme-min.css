@@ -1,0 +1,137 @@
+/* v58: тема «Минимал» (как карточка лота «Вердикт»): чистый чёрный, обычный шрифт, тонкие линии, скругления,
+   белый акцент; цвет - только смысл (зелёный выгода, красный убыток, жёлтый внимание).
+   Работает только в тёмной теме; светлая остаётся как была. Вернуть «Терминал» = в index.html theme-min.css -> theme-term.css */
+:root:not([data-theme="light"]) {
+  --bg: #000; --panel: #000; --panel-2: #0b0b0b; --hover: #111; --line: #1a1a1a; --line-2: #262626;
+  --text: #f4f4f4; --text-2: #a8a8a8; --muted: #7b7b7b;
+  --accent: #f4f4f4; --accent-soft: rgba(255, 255, 255, .08);
+  --up: #3ddc84; --up-soft: rgba(61, 220, 132, .11); --down: #ff6161; --down-soft: rgba(255, 97, 97, .11);
+  --warn: #f5c542; --warn-soft: rgba(245, 197, 66, .11);
+  --chart-line: #f4f4f4; --chart-grid: #121212;
+  --mono: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;   /* числа тем же шрифтом, ровные за счёт tabular-nums */
+  --glow-1: transparent; --glow-2: transparent; --grad: none;
+}
+:root:not([data-theme="light"]) body { background: #000; font: 14px/1.5 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-variant-numeric: tabular-nums; }
+:root:not([data-theme="light"]) a { color: var(--text); }
+
+/* каркас */
+:root:not([data-theme="light"]) .side { background: #000; -webkit-backdrop-filter: none; backdrop-filter: none; border-right: 1px solid var(--line); padding: 20px 14px; }
+:root:not([data-theme="light"]) .brand { padding: 0 8px 26px; font-size: 15px; }
+:root:not([data-theme="light"]) .brand span { background: none; color: var(--text); -webkit-background-clip: border-box; background-clip: border-box; }
+:root:not([data-theme="light"]) .brand span { font-weight: 600; }
+:root:not([data-theme="light"]) .brand b { font-weight: 500; color: var(--muted); }
+:root:not([data-theme="light"]) nav { gap: 2px; }
+:root:not([data-theme="light"]) nav a { padding: 9px 12px; border-radius: 10px; color: var(--muted); font-size: 14px; }
+:root:not([data-theme="light"]) nav a:hover { background: transparent; color: var(--text); }
+:root:not([data-theme="light"]) nav a.on { background: rgba(255, 255, 255, .07); box-shadow: none; color: var(--text); }
+:root:not([data-theme="light"]) nav a .ic { color: currentColor; opacity: .8; }
+:root:not([data-theme="light"]) .side-status { border-top: 1px solid var(--line); padding: 14px 8px 0; font-size: 12px; }
+:root:not([data-theme="light"]) .top { background: #000; -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom: 0; padding: 22px 32px 6px; }
+:root:not([data-theme="light"]) .top h1 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+:root:not([data-theme="light"]) .crumbs { font-size: 13px; }
+:root:not([data-theme="light"]) .page { padding: 18px 32px 56px; }
+:root:not([data-theme="light"]) .statusbar { padding: 0 32px; }
+
+/* панели: без фона, без стекла и теней - только тонкая рамка */
+:root:not([data-theme="light"]) :is(.panel, .kpis, details.more, .live-card, .gtile, .lock-card) {
+  background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border: 1px solid var(--line); border-radius: 16px; }
+:root:not([data-theme="light"]) .panel-h { border-bottom: 1px solid var(--line); padding: 16px 18px; }
+:root:not([data-theme="light"]) .panel-h h2 { font-size: 14px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+:root:not([data-theme="light"]) .panel-b { padding: 18px; }
+:root:not([data-theme="light"]) .grid { gap: 16px; }
+:root:not([data-theme="light"]) .section-t { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--muted); font-weight: 500; margin: 28px 0 12px; }
+
+/* крупные числа */
+:root:not([data-theme="light"]) .kpis { margin-bottom: 16px; }
+:root:not([data-theme="light"]) .kpi { padding: 18px 20px; border-color: var(--line); }
+:root:not([data-theme="light"]) .kpi .l { font-size: 13px; color: var(--muted); text-transform: none; letter-spacing: 0; }
+:root:not([data-theme="light"]) .kpi .v { font-family: inherit; font-size: 26px; font-weight: 600; letter-spacing: -.02em; margin-top: 6px; }
+:root:not([data-theme="light"]) .kpi .s { font-size: 12px; margin-top: 3px; }
+
+/* кнопки, переключатели, поля */
+:root:not([data-theme="light"]) .btn { background: transparent; border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; color: var(--text); box-shadow: none; }
+:root:not([data-theme="light"]) .btn:hover:not(:disabled) { background: rgba(255, 255, 255, .06); }
+:root:not([data-theme="light"]) .btn.icon { padding: 8px; }
+:root:not([data-theme="light"]) .btn.primary { background: var(--text); border-color: var(--text); color: #000; box-shadow: none; }
+:root:not([data-theme="light"]) .btn.primary:hover:not(:disabled) { background: #fff; }
+:root:not([data-theme="light"]) .seg { border: 0; border-radius: 999px; gap: 2px; padding: 3px; background: rgba(255, 255, 255, .05); }
+:root:not([data-theme="light"]) .seg button { border-radius: 999px; padding: 5px 12px; font-size: 13px; color: var(--muted); }
+:root:not([data-theme="light"]) .seg button + button { border-left: 0; }
+:root:not([data-theme="light"]) .seg button:hover { color: var(--text); }
+:root:not([data-theme="light"]) .seg button.on { background: rgba(255, 255, 255, .12); color: var(--text); }
+:root:not([data-theme="light"]) :is(input, select) { background: transparent; border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+:root:not([data-theme="light"]) :is(input, select):focus { outline: 1px solid var(--muted); }
+:root:not([data-theme="light"]) select option { background: #0b0b0b; }
+:root:not([data-theme="light"]) .filters { gap: 10px; margin-bottom: 16px; }
+
+/* метки: пилюли, цвет только по смыслу */
+:root:not([data-theme="light"]) .tag { border-radius: 999px; padding: 3px 10px; font-weight: 600; background: rgba(255, 255, 255, .07); color: var(--text-2); }
+:root:not([data-theme="light"]) .tag.acc { background: rgba(255, 255, 255, .08); color: var(--text); }
+:root:not([data-theme="light"]) .tag.up { background: var(--up-soft); color: var(--up); }
+:root:not([data-theme="light"]) .tag.down { background: var(--down-soft); color: var(--down); }
+:root:not([data-theme="light"]) .tag.warn { background: var(--warn-soft); color: var(--warn); }
+:root:not([data-theme="light"]) code { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-size: .92em; }
+:root:not([data-theme="light"]) .src { border-radius: 999px; padding: 0 6px; }
+
+/* таблицы */
+:root:not([data-theme="light"]) th { background: #000; color: var(--muted); font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; }
+:root:not([data-theme="light"]) :is(th, td) { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+:root:not([data-theme="light"]) td { color: var(--text-2); }
+:root:not([data-theme="light"]) tbody tr:hover { background: rgba(255, 255, 255, .03); }
+:root:not([data-theme="light"]) .tbl.stick :is(th, td):last-child { background: #000; }
+:root:not([data-theme="light"]) .thumb { border-radius: 8px; border-color: var(--line); }
+:root:not([data-theme="light"]) .gift-cell .thumb { box-shadow: none; }
+:root:not([data-theme="light"]) .pager { padding: 12px 16px; }
+
+/* сообщения и шкалы */
+:root:not([data-theme="light"]) :is(.banner, .sb-alert) { border-radius: 12px; padding: 12px 16px; font-size: 13px; }
+:root:not([data-theme="light"]) .gauge { height: 3px; background: var(--line-2); }
+:root:not([data-theme="light"]) .gauge span { background: var(--text); }
+:root:not([data-theme="light"]) .fn-bar span { background: var(--text); }
+:root:not([data-theme="light"]) .fn.drop .fn-bar span { background: var(--line-2); }
+:root:not([data-theme="light"]) .botline { font-size: 13px; gap: 8px 24px; margin-bottom: 16px; }
+
+/* свёрнутые «Подробнее» */
+:root:not([data-theme="light"]) details.more { margin-top: 10px; }
+:root:not([data-theme="light"]) details.more > summary { padding: 16px 18px; font-size: 14px; font-weight: 500; color: var(--text); }
+:root:not([data-theme="light"]) details.more > summary .dim { font-weight: 400; }
+:root:not([data-theme="light"]) details.more > summary::before { content: "+"; width: 20px; color: var(--muted); transform: none; }
+:root:not([data-theme="light"]) details.more[open] > summary::before { content: "−"; transform: none; }
+:root:not([data-theme="light"]) details.more[open] { padding: 0 16px 16px; }
+
+/* подарки: картинка остаётся цветной (это сам подарок), рамка и свечение убраны */
+:root:not([data-theme="light"]) .live-card { border-top: 1px solid var(--line); }
+:root:not([data-theme="light"]) .live-card:hover, :root:not([data-theme="light"]) a.gtile:hover { box-shadow: none; transform: translateY(-2px); border-color: var(--line-2); }
+:root:not([data-theme="light"]) .live-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+:root:not([data-theme="light"]) .live-b { padding: 14px 16px 16px; gap: 5px; }
+:root:not([data-theme="light"]) .live-act { gap: 8px; margin-top: 10px; }
+:root:not([data-theme="light"]) .live-act .btn { padding: 7px 12px; font-size: 12px; }
+:root:not([data-theme="light"]) .live-row { font-size: 13px; }
+:root:not([data-theme="light"]) .gtile-b { border-top: 0; padding: 12px 14px 14px; }
+:root:not([data-theme="light"]) .gtile-big { font-family: inherit; }
+:root:not([data-theme="light"]) .live-pct.tag { background: rgba(0, 0, 0, .7); }
+:root:not([data-theme="light"]) .live-pct.tag.acc { color: var(--text); }
+:root:not([data-theme="light"]) .deal { padding: 12px 18px; }
+:root:not([data-theme="light"]) a.deal:hover { background: rgba(255, 255, 255, .03); }
+
+/* лента событий, ключ-значение */
+:root:not([data-theme="light"]) .ev { padding: 10px 18px; }
+:root:not([data-theme="light"]) .ev .i.info { color: var(--text-2); }
+:root:not([data-theme="light"]) .kv > div { padding: 11px 0; }
+:root:not([data-theme="light"]) .kv .v { font-family: inherit; }
+
+/* выезжающая панель */
+:root:not([data-theme="light"]) .drawer, :root:not([data-theme="light"]) .drawer-h { background: #000; }
+:root:not([data-theme="light"]) .drawer-bg { background: rgba(0, 0, 0, .7); }
+:root:not([data-theme="light"]) .toast { border-radius: 999px; padding: 9px 16px; }
+
+@media (max-width: 860px) {
+  :root:not([data-theme="light"]) .side { padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--line); }
+  :root:not([data-theme="light"]) .brand { padding: 0 6px 0 2px; }
+  :root:not([data-theme="light"]) nav a.on { box-shadow: none; }
+  :root:not([data-theme="light"]) .top { padding: 16px 16px 4px; }
+  :root:not([data-theme="light"]) .page { padding: 14px 16px 40px; }
+  :root:not([data-theme="light"]) .statusbar { padding: 0 16px; }
+  :root:not([data-theme="light"]) .kpi .v { font-size: 21px; }
+}

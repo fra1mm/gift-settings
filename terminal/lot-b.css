@@ -1,0 +1,66 @@
+/* v58: карточка лота «Вердикт» - минимализм, чёрный фон, тонкие разделители, один акцент (зелёный = выгода).
+   Убрать = удалить строку lot-b.css из index.html (в app.js карточка тогда будет без оформления). */
+:root:not([data-theme="light"]) .drawer:has(.lotb),
+:root:not([data-theme="light"]) .drawer:has(.lotb) .drawer-h { background: #000; }
+.drawer:has(.lotb) { font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; }
+.drawer:has(.lotb) .drawer-h { border-bottom: 0; padding: 20px 20px 4px; }
+.drawer:has(.lotb) .drawer-h h2 { font-size: 17px; font-weight: 600; }
+.drawer:has(.lotb) .drawer-h img, .drawer:has(.lotb) .drawer-h .thumb { width: 48px; height: 48px; border-radius: 12px; }
+
+.lotb { padding: 12px 20px 28px; gap: 0; font-variant-numeric: tabular-nums; }
+.lotb .up { color: var(--up); } .lotb .down { color: var(--down); }
+
+.lotb-pill { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+  font-weight: 600; font-size: 13px; background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--text-2); margin-bottom: 18px; }
+.lotb-pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.lotb-pill.up { background: color-mix(in srgb, var(--up) 12%, transparent); color: var(--up); }
+.lotb-pill.down { background: color-mix(in srgb, var(--down) 12%, transparent); color: var(--down); }
+.lotb-pill.warn { background: color-mix(in srgb, #f5c542 12%, transparent); color: #f5c542; }
+
+.lotb-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.lotb-kpis > div { padding: 14px 0; min-width: 0; }
+.lotb-kpis > div + div { padding-left: 14px; border-left: 1px solid var(--line); }
+.lotb-kpis .k { font-size: 12px; color: var(--muted); }
+.lotb-kpis .v { font-size: 19px; font-weight: 600; margin-top: 4px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lotb-kpis .v.up { color: var(--up); } .lotb-kpis .v.down { color: var(--down); }
+.lotb-kpis .s { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+.lotb-chart { padding: 18px 0 4px; }
+.lotb-tabs { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.lotb-seg { display: inline-flex; gap: 2px; }
+.lotb-seg button { background: none; border: 0; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; }
+.lotb-seg button:hover { color: var(--text); }
+.lotb-seg button.on { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.lotb #lot-chart .chart { height: 180px; }
+.lotb-legend { display: flex; gap: 16px; font-size: 11px; color: var(--muted); margin-top: 8px; }
+.lotb-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lotb-legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--text); }
+.lotb-legend i.dash { border-top: 1px dashed var(--muted); }
+.lotb-legend i.dash.up { border-top-color: var(--up); }
+.lotb-sum { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+.lotb-sales { margin-top: 14px; }
+.lotb-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.lotb-row small { font-size: 11px; margin-left: 4px; }
+.lotb-toggle { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 10px 0 0;
+  font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; }
+.lotb-toggle:hover { color: var(--text); }
+
+.lotb-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 20px; }
+:root .drawer .lotb .btn { border-radius: 10px; padding: 9px 14px; font-size: 13px; font-weight: 600; background: transparent; border: 1px solid var(--line-2); color: var(--text); }
+:root .drawer .lotb .btn:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+:root .drawer .lotb .btn.primary { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+.lotb-more { margin-top: 22px; border-top: 1px solid var(--line); }
+.lotb-more summary { cursor: pointer; list-style: none; padding: 12px 0; font-size: 13px; color: var(--muted); }
+.lotb-more summary::-webkit-details-marker { display: none; }
+.lotb-more summary::after { content: " ▾"; }
+.lotb-more[open] summary::after { content: " ▴"; }
+.lotb-more summary:hover { color: var(--text); }
+.lotb-more .kv { font-size: 13px; }
+
+@media (max-width: 420px) {
+  .lotb { padding: 10px 16px 24px; }
+  .lotb-kpis .v { font-size: 16px; }
+  .lotb-kpis > div + div { padding-left: 10px; }
+}
