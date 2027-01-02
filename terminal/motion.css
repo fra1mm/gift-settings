@@ -1,0 +1,54 @@
+/* v58: плавные анимации. Появление - только при переходе на страницу (класс .enter ставит render()),
+   автообновление идёт без анимации. Всё выключается системной настройкой «уменьшить движение». */
+@media (prefers-reduced-motion: no-preference) {
+  :root { --ease: cubic-bezier(.22, .8, .24, 1); }
+
+  @keyframes gt-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  @keyframes gt-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes gt-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+  @keyframes gt-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--up) 55%, transparent); }
+                       70%, 100% { box-shadow: 0 0 0 6px transparent; } }
+
+  /* страница: блоки выплывают по очереди */
+  .enter > * { animation: gt-up .55s var(--ease) both; }
+  .enter > :nth-child(2) { animation-delay: .05s; } .enter > :nth-child(3) { animation-delay: .1s; }
+  .enter > :nth-child(4) { animation-delay: .15s; } .enter > :nth-child(5) { animation-delay: .2s; }
+  .enter > :nth-child(6) { animation-delay: .24s; } .enter > :nth-child(7) { animation-delay: .28s; }
+  .enter > :nth-child(n+8) { animation-delay: .32s; }
+  .enter :is(.live-grid, .gtiles) > * { animation: gt-pop .5s var(--ease) both; }
+  .enter :is(.live-grid, .gtiles) > :nth-child(2) { animation-delay: .06s; } .enter :is(.live-grid, .gtiles) > :nth-child(3) { animation-delay: .12s; }
+  .enter :is(.live-grid, .gtiles) > :nth-child(4) { animation-delay: .18s; } .enter :is(.live-grid, .gtiles) > :nth-child(n+5) { animation-delay: .22s; }
+  #page-title, #page-sub { animation: gt-fade .4s ease both; }
+
+  /* отклик на наведение и нажатие */
+  :is(nav a, .btn, .seg button, .lotb-seg button, .lotb-toggle, .tag, input, select, tbody tr, .deal, details.more > summary, .lotb-more summary) {
+    transition: background-color .22s var(--ease), color .22s var(--ease), border-color .22s var(--ease), box-shadow .22s var(--ease), transform .22s var(--ease); }
+  :is(.btn, .seg button, .lotb-seg button):active:not(:disabled) { transform: scale(.96); }
+  nav a .ic { transition: transform .25s var(--ease); }
+  nav a:hover .ic { transform: translateX(2px); }
+  :is(.live-card, .gtile) { transition: transform .3s var(--ease), border-color .3s var(--ease), box-shadow .3s var(--ease); }
+  .live-img img, .gtile-img img { transition: transform .5s var(--ease); }
+  .live-card:hover .live-img img, a.gtile:hover .gtile-img img { transform: scale(1.04); }
+
+  /* раскрывающиеся блоки */
+  details.more[open] > .more-b, .lotb-more[open] > .kv { animation: gt-up .4s var(--ease) both; }
+  details.more > summary::before { transition: transform .25s var(--ease); }
+
+  /* выезжающая панель и затемнение */
+  .drawer { transition: transform .42s var(--ease); }
+  .drawer-bg.open { animation: gt-fade .3s ease both; }
+  .drawer .drawer-b > * { animation: gt-up .5s var(--ease) both; }
+  .drawer .drawer-b > :nth-child(2) { animation-delay: .04s; } .drawer .drawer-b > :nth-child(3) { animation-delay: .08s; }
+  .drawer .drawer-b > :nth-child(4) { animation-delay: .12s; } .drawer .drawer-b > :nth-child(5) { animation-delay: .16s; }
+  .drawer .drawer-b > :nth-child(n+6) { animation-delay: .2s; }
+  .lotb-sales .lotb-row { animation: gt-fade .3s ease both; }
+
+  /* сообщения */
+  .sb-alert, .banner { animation: gt-up .45s var(--ease) both; }
+  .toast { transition: opacity .3s var(--ease), transform .3s var(--ease); transform: translate(-50%, 10px); }
+  .toast.show { transform: translate(-50%, 0); }
+
+  /* «бот работает» - мягко пульсирует */
+  .dot.ok { animation: gt-ping 2.4s ease-out infinite; }
+  .gauge span, .fn-bar span { transition: width .6s var(--ease); }
+}
